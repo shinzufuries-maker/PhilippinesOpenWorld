@@ -1,0 +1,438 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Philippines Open World</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  touch-action: none;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #87ceeb;
+  font-family: Arial, sans-serif;
+}
+
+#renderCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  color: white;
+  background: #0008;
+  padding: 12px 16px;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+#hud strong {
+  display: block;
+  font-size: 15px;
+}
+
+#hud small {
+  display: block;
+  margin-top: 5px;
+  color: #c9f5d0;
+}
+
+#joystick {
+  position: fixed;
+  bottom: 28px;
+  left: 25px;
+  width: 125px;
+  height: 125px;
+  border-radius: 50%;
+  background: #ffffff35;
+  border: 2px solid #ffffff90;
+}
+
+#stick {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  top: 36px;
+  left: 36px;
+  border-radius: 50%;
+  background: #ffffffcc;
+}
+
+#jump {
+  position: fixed;
+  right: 30px;
+  bottom: 45px;
+  width: 75px;
+  height: 75px;
+  border: 2px solid white;
+  border-radius: 50%;
+  color: white;
+  background: #1676ccaa;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+#hint {
+  position: fixed;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  background: #0007;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+</style>
+</head>
+
+<body>
+
+<canvas id="renderCanvas"></canvas>
+
+<div id="hud">
+  <strong>🇵🇭 PHILIPPINES OPEN WORLD</strong>
+  <small>VERSION 0.1 • BARANGAY</small>
+  <small id="position">Loading world...</small>
+</div>
+
+<div id="joystick">
+  <div id="stick"></div>
+</div>
+
+<button id="jump">JUMP</button>
+
+<div id="hint">Explore your first Filipino neighborhood!</div>
+
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+
+<script>
+const canvas = document.getElementById("renderCanvas");
+const engine = new BABYLON.Engine(canvas, true, {
+  preserveDrawingBuffer: true,
+  stencil: true,
+  antialias: false
+});
+
+const scene = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(0.53, 0.79, 0.96, 1);
+scene.collisionsEnabled = false;
+
+const camera = new BABYLON.FreeCamera(
+  "camera",
+  new BABYLON.Vector3(0, 5, -9),
+  scene
+);
+
+camera.minZ = 0.1;
+camera.fov = 0.85;
+camera.inputs.clear();
+
+const light = new BABYLON.HemisphericLight(
+  "sun",
+  new BABYLON.Vector3(0, 1, 0),
+  scene
+);
+light.intensity = 0.9;
+
+const sun = new BABYLON.DirectionalLight(
+  "sunlight",
+  new BABYLON.Vector3(-0.5, -1, 0.5),
+  scene
+);
+sun.intensity = 0.8;
+
+function material(name, color) {
+  const m = new BABYLON.StandardMaterial(name, scene);
+  m.diffuseColor = BABYLON.Color3.FromHexString(color);
+  return m;
+}
+
+const grass = material("grass", "#69A94B");
+const roadMat = material("road", "#55585A");
+const concrete = material("concrete", "#B9B5A5");
+const wood = material("wood", "#956039");
+const roofMat = material("roof", "#B94B35");
+const leaf = material("leaves", "#26834A");
+const darkLeaf = material("darkLeaves", "#17633C");
+const skin = material("skin", "#D69A70");
+const shirt = material("shirt", "#2675B9");
+const black = material("black", "#282828");
+
+function box(name, x, y, z, sx, sy, sz, mat) {
+  const obj = BABYLON.MeshBuilder.CreateBox(name, {
+    width: sx,
+    height: sy,
+    depth: sz
+  }, scene);
+  obj.position.set(x, y, z);
+  obj.material = mat;
+  return obj;
+}
+
+// Ground
+const ground = BABYLON.MeshBuilder.CreateGround("ground", {
+  width: 120,
+  height: 120
+}, scene);
+ground.material = grass;
+
+// Main barangay road
+box("main road", 0, 0.03, 0, 8, 0.08, 110, roadMat);
+
+// Road markings
+for (let z = -50; z <= 50; z += 8) {
+  box("road line", 0, 0.09, z, 0.18, 0.02, 3, concrete);
+}
+
+// Houses
+function createHouse(x, z, color) {
+  const wall = material("house wall", color);
+
+  box("house", x, 1.5, z, 5, 3, 5, wall);
+
+  const roof = BABYLON.MeshBuilder.CreateCylinder("roof", {
+    height: 1.8,
+    diameterTop: 0,
+    diameterBottom: 7,
+    tessellation: 4
+  }, scene);
+
+  roof.position.set(x, 3.8, z);
+  roof.rotation.y = Math.PI / 4;
+  roof.material = roofMat;
+
+  box("door", x, 0.9, z - 2.53, 0.9, 1.8, 0.08, wood);
+
+  box("window", x - 1.4, 1.9, z - 2.56, 0.9, 0.8, 0.08, shirt);
+
+  box("window", x + 1.4, 1.9, z - 2.56, 0.9, 0.8, 0.08, shirt);
+}
+
+// Houses on both sides of the road
+for (let z = -38; z <= 38; z += 13) {
+  createHouse(-11, z, "#E7C99B");
+  createHouse(11, z + 5, "#E8D7B6");
+}
+
+// Palm trees
+function createTree(x, z) {
+  const trunk = BABYLON.MeshBuilder.CreateCylinder("trunk", {
+    height: 4,
+    diameterTop: 0.3,
+    diameterBottom: 0.55,
+    tessellation: 6
+  }, scene);
+
+  trunk.position.set(x, 2, z);
+  trunk.material = wood;
+
+  for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI / 3;
+
+    const crown = BABYLON.MeshBuilder.CreateCylinder("palm leaf", {
+      height: 3,
+      diameterTop: 0,
+      diameterBottom: 0.7,
+      tessellation: 4
+    }, scene);
+
+    crown.position.set(
+      x + Math.cos(angle) * 1,
+      4.2,
+      z + Math.sin(angle) * 1
+    );
+
+    crown.rotation.z = Math.cos(angle) * 0.8;
+    crown.rotation.x = Math.sin(angle) * 0.8;
+    crown.material = i % 2 ? leaf : darkLeaf;
+  }
+}
+
+for (let z = -45; z <= 45; z += 10) {
+  createTree(-19, z);
+  createTree(19, z + 4);
+}
+
+// Player
+const player = new BABYLON.TransformNode("player", scene);
+
+const body = BABYLON.MeshBuilder.CreateCapsule("body", {
+  height: 1.8,
+  radius: 0.4
+}, scene);
+body.parent = player;
+body.position.y = 0.9;
+body.material = shirt;
+
+const head = BABYLON.MeshBuilder.CreateSphere("head", {
+  diameter: 0.65,
+  segments: 8
+}, scene);
+head.parent = player;
+head.position.y = 2;
+head.material = skin;
+
+player.position.set(0, 0, 15);
+
+// Controls
+const keys = {};
+let joyX = 0;
+let joyY = 0;
+let verticalSpeed = 0;
+let grounded = true;
+
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+});
+
+window.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+document.getElementById("jump").addEventListener("pointerdown", () => {
+  if (grounded) {
+    verticalSpeed = 7;
+    grounded = false;
+  }
+});
+
+// Joystick
+const joystick = document.getElementById("joystick");
+const stick = document.getElementById("stick");
+let pointer = null;
+
+joystick.addEventListener("pointerdown", e => {
+  pointer = e.pointerId;
+  joystick.setPointerCapture(pointer);
+  updateJoystick(e);
+});
+
+joystick.addEventListener("pointermove", e => {
+  if (pointer === e.pointerId) updateJoystick(e);
+});
+
+function updateJoystick(e) {
+  const r = joystick.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2);
+  const dy = e.clientY - (r.top + r.height / 2);
+  const limit = 38;
+  const length = Math.hypot(dx, dy) || 1;
+  const scale = Math.min(1, limit / length);
+
+  const x = dx * scale;
+  const y = dy * scale;
+
+  stick.style.transform = `translate(${x}px, ${y}px)`;
+  joyX = x / limit;
+  joyY = y / limit;
+}
+
+function releaseJoystick(e) {
+  if (pointer === e.pointerId) {
+    pointer = null;
+    joyX = 0;
+    joyY = 0;
+    stick.style.transform = "translate(0,0)";
+  }
+}
+
+joystick.addEventListener("pointerup", releaseJoystick);
+joystick.addEventListener("pointercancel", releaseJoystick);
+
+// Third-person camera and movement
+let cameraAngle = 0;
+
+scene.onBeforeRenderObservable.add(() => {
+  const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
+
+  let forward = joyY;
+  let sideways = joyX;
+
+  if (keys["w"] || keys["arrowup"]) forward += 1;
+  if (keys["s"] || keys["arrowdown"]) forward -= 1;
+  if (keys["a"] || keys["arrowleft"]) sideways -= 1;
+  if (keys["d"] || keys["arrowright"]) sideways += 1;
+
+  const length = Math.hypot(forward, sideways);
+  if (length > 1) {
+    forward /= length;
+    sideways /= length;
+  }
+
+  const speed = 7;
+
+  const moveX = sideways * Math.cos(cameraAngle) -
+                forward * Math.sin(cameraAngle);
+  const moveZ = sideways * Math.sin(cameraAngle) +
+                forward * Math.cos(cameraAngle);
+
+  player.position.x += moveX * speed * dt;
+  player.position.z += moveZ * speed * dt;
+
+  player.position.x = Math.max(-55, Math.min(55, player.position.x));
+  player.position.z = Math.max(-55, Math.min(55, player.position.z));
+
+  if (length > 0.1) {
+    player.rotation.y = Math.atan2(moveX, moveZ);
+  }
+
+  verticalSpeed -= 18 * dt;
+  player.position.y += verticalSpeed * dt;
+
+  if (player.position.y <= 0) {
+    player.position.y = 0;
+    verticalSpeed = 0;
+    grounded = true;
+  }
+
+  const target = player.position.add(
+    new BABYLON.Vector3(0, 1.4, 0)
+  );
+
+  const cameraOffset = new BABYLON.Vector3(
+    Math.sin(cameraAngle) * 9,
+    5,
+    -Math.cos(cameraAngle) * 9
+  );
+
+  const desiredPosition = target.add(cameraOffset);
+
+  camera.position = BABYLON.Vector3.Lerp(
+    camera.position,
+    desiredPosition,
+    Math.min(1, dt * 5)
+  );
+
+  camera.setTarget(target);
+
+  document.getElementById("position").textContent =
+    "Position: " +
+    Math.round(player.position.x) + ", " +
+    Math.round(player.position.z);
+});
+
+engine.runRenderLoop(() => {
+  scene.render();
+});
+
+window.addEventListener("resize", () => {
+  engine.resize();
+});
+</script>
+</body>
+</html>
