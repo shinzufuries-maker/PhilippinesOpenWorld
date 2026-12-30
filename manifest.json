@@ -1,0 +1,21 @@
+{
+  "name": "Philippines Open World",
+  "short_name": "PH Open World",
+  "description": "A mobile-first low-poly 3D open-world exploration game set in the Philippines. Drive jeepneys, tricycles and more across a Filipino countryside.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#10251d",
+  "theme_color": "#172b24",
+  "lang": "en",
+  "categories": ["games", "simulation"],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
