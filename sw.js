@@ -1,7 +1,5 @@
-/* Philippines Open World — Service Worker (v0.3)
-   Cache-first for the app shell so the game boots offline.
-   Network fallback updates the cache in the background. */
-const CACHE = "ph-open-world-v0.3";
+/* Philippines Open World — Service Worker v0.3.1 */
+const CACHE = "ph-open-world-v0.3.1";
 const SHELL = [
   "./",
   "./index.html",
@@ -11,7 +9,7 @@ const SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL))
+    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => {})
       .then(() => self.skipWaiting())
   );
 });
@@ -28,7 +26,22 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
-  /* Babylon CDN — cache at runtime too */
+  const url = new URL(req.url);
+  const isHTML = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("index.html");
+
+  if (isHTML) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+        return res;
+      }).catch(() =>
+        caches.match(req).then((cached) => cached || caches.match("./index.html"))
+      )
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req).then((res) => {
@@ -38,7 +51,6 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       }).catch(() => cached);
-
       return cached || fetchPromise;
     })
   );
