@@ -25,7 +25,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8bc9e8;font-family:Ar
 .action:active{filter:brightness(1.2)}
 #jump{right:24px;bottom:34px;width:78px;height:78px}
 #vehicleBtn{right:118px;bottom:44px;width:78px;height:78px;background:#287b4deb;font-size:11px}
-/* driving controls */
 #driveControls{position:fixed;inset:auto 0 0 0;height:0;z-index:5;pointer-events:none}
 #driveControls .dbtn{position:fixed;pointer-events:auto;border:2px solid #fff;border-radius:14px;color:#fff;font-weight:bold;background:#0f3d63e8;touch-action:none;font-size:12px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0}
 #accel{right:22px;bottom:96px;width:88px;height:88px;border-radius:50%;background:#1e8a4de8}
@@ -35,7 +34,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8bc9e8;font-family:Ar
 #exitBtn{right:22px;bottom:196px;width:70px;height:52px;background:#5a5f66e8;border-radius:12px}
 .hidden{display:none!important}
 #hint{position:fixed;bottom:6px;left:50%;transform:translateX(-50%);background:#17251bcc;color:#fff;padding:6px 12px;border-radius:10px;font-size:10.5px;white-space:nowrap;pointer-events:none;z-index:4}
-#loading{position:fixed;inset:0;background:#10251d;color:#d9f2e2;display:flex;align-items:center;justify-content:center;font-size:15px;z-index:50;flex-direction:column;gap:10px}
+#loading{position:fixed;inset:0;background:#10251d;color:#d9f2e2;display:flex;align-items:center;justify-content:center;font-size:15px;z-index:50;flex-direction:column;gap:10px;padding:20px;text-align:center}
 #loading .bar{width:180px;height:6px;background:#ffffff22;border-radius:4px;overflow:hidden}
 #loading .bar i{display:block;height:100%;width:40%;background:#4fd18b;animation:ld 1.2s infinite}
 @keyframes ld{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
@@ -51,7 +50,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8bc9e8;font-family:Ar
 
 <div id="hud">
   <strong>🇵🇭 PHILIPPINES OPEN WORLD</strong>
-  <small>VERSION 0.3 • BARANGAY EXPLORER</small>
+  <small>VERSION 0.3.1 • BARANGAY EXPLORER</small>
   <small id="mode">Mode: Walking</small>
   <small id="position">Loading…</small>
   <small id="speedLine" class="speed"></small>
@@ -72,18 +71,46 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8bc9e8;font-family:Ar
 
 <div id="hint">Joystick: Move • Swipe: Camera • ENTER: Drive</div>
 
-<div id="loading"><div>Building the Philippines…</div><div class="bar"><i></i></div></div>
+<div id="loading"><div id="loadingText">Building the Philippines…</div><div class="bar"><i></i></div></div>
 
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script>
+if (!window.BABYLON) {
+  document.write('<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.54.3/babylon.js"><\/script>');
+}
+</script>
 <script>
 (() => {
 "use strict";
 
 /* ============================================================
-   CORE
+   ERROR / LOADING GUARD
    ============================================================ */
+function showError(msg){
+  const ld = document.getElementById("loading");
+  if (ld){
+    ld.style.display = "flex";
+    ld.innerHTML = "<div style='max-width:340px'>⚠️ Could not start the game.<br><br><small style='color:#ffb4a8'>" +
+      String(msg || "Unknown error").replace(/</g, "&lt;") +
+      "</small><br><br><small>Refresh the page or clear site cache.</small></div>";
+  }
+}
+window.addEventListener("error", (e) => {
+  showError(e.message || e.error || "Script error");
+});
+
+if (!window.BABYLON){
+  showError("Babylon.js failed to load. Check your internet connection.");
+  return;
+}
+
 const canvas = document.getElementById("renderCanvas");
-const engine = new BABYLON.Engine(canvas, true, { antialias:true, stencil:false, preserveDrawingBuffer:false, powerPreference:"high-performance" });
+const engine = new BABYLON.Engine(canvas, true, {
+  antialias: true,
+  stencil: false,
+  preserveDrawingBuffer: false,
+  powerPreference: "high-performance"
+});
 const scene = new BABYLON.Scene(engine);
 scene.clearColor = new BABYLON.Color4(0.56, 0.78, 0.92, 1);
 scene.ambientColor = new BABYLON.Color3(0.35, 0.38, 0.36);
@@ -102,7 +129,7 @@ const sky = BABYLON.MeshBuilder.CreateSphere("skydome", { diameter: 700, segment
 sky.material = skyMat;
 sky.infiniteDistance = true;
 
-/* lights — one hemi + one directional, no shadows (perf) */
+/* lights — no shadows for mobile perf */
 const hemi = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(0.2, 1, 0.1), scene);
 hemi.intensity = 0.85;
 hemi.groundColor = new BABYLON.Color3(0.30, 0.36, 0.30);
@@ -111,7 +138,7 @@ sun.intensity = 0.95;
 sun.position = new BABYLON.Vector3(40, 80, -30);
 
 /* ============================================================
-   SHARED MATERIALS  (one per colour — no per-object leaks)
+   SHARED MATERIALS
    ============================================================ */
 const matCache = new Map();
 function M(hex, opts){
@@ -120,8 +147,8 @@ function M(hex, opts){
   const m = new BABYLON.StandardMaterial("m" + matCache.size, scene);
   m.diffuseColor = BABYLON.Color3.FromHexString(hex);
   m.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06);
-  if (opts && opts.alpha !== undefined) { m.alpha = opts.alpha; }
-  if (opts && opts.emissive) { m.emissiveColor = BABYLON.Color3.FromHexString(opts.emissive); }
+  if (opts && opts.alpha !== undefined) m.alpha = opts.alpha;
+  if (opts && opts.emissive) m.emissiveColor = BABYLON.Color3.FromHexString(opts.emissive);
   matCache.set(key, m);
   return m;
 }
@@ -131,7 +158,6 @@ const M_GRASS2   = M("#4f8340");
 const M_PADDY    = M("#7fae52");
 const M_PADDY_W  = M("#6b9a45");
 const M_ROAD     = M("#4b4f52");
-const M_ROAD_EDGE= M("#3c3f42");
 const M_LINE     = M("#e9e6c9");
 const M_CONCRETE = M("#b9b6aa");
 const M_CONCRETE2= M("#a3a094");
@@ -156,7 +182,6 @@ const M_WHITE    = M("#e7e3d6");
 const M_YELLOW   = M("#e0b02a");
 const M_RED      = M("#c63e32");
 const M_BLUE     = M("#2f68a8");
-const M_GREEN    = M("#2e7d4f");
 const M_SKIN     = M("#cf9a70");
 const M_SKIN2    = M("#b07d55");
 const M_SHIRT    = M("#2f76b5");
@@ -168,9 +193,10 @@ const M_HAIR     = M("#1c1712");
 const M_HEADLIGHT= M("#fff4c2", { emissive: "#e8d98a" });
 const M_TAILLIGHT= M("#c9342a", { emissive: "#a0241c" });
 const M_STORE_RED= M("#c0392b");
+const M_SHADOW   = M("#000000", { alpha: 0.22 });
 
 /* ============================================================
-   SMALL HELPERS
+   HELPERS
    ============================================================ */
 function mkBox(name, parent, x, y, z, w, h, d, material){
   const m = BABYLON.MeshBuilder.CreateBox(name, { width:w, height:h, depth:d }, scene);
@@ -194,32 +220,78 @@ function mkSph(name, parent, x, y, z, d, mat){
   return m;
 }
 
-/* Merge static meshes that share a material — huge draw-call saver */
+/* Safe merge — uses single-material merge (6th arg = false!) */
 function mergeByMaterial(meshes, name){
   const groups = new Map();
   for (const m of meshes){
-    if (!m.material) continue;
+    if (!m || !m.material) continue;
     const key = m.material.name;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(m);
   }
   const merged = [];
   for (const [key, arr] of groups){
-    if (arr.length === 1) { merged.push(arr[0]); continue; }
-    const mm = BABYLON.Mesh.MergeMeshes(arr, true, true, undefined, false, true);
-    if (mm){ mm.name = name + "_" + key; merged.push(mm); }
+    if (arr.length === 1){ merged.push(arr[0]); continue; }
+    try {
+      for (const m of arr) m.computeWorldMatrix(true);
+      const mm = BABYLON.Mesh.MergeMeshes(arr, true, true, undefined, false, false);
+      if (mm){
+        mm.name = name + "_" + key;
+        merged.push(mm);
+      } else {
+        merged.push(...arr);
+      }
+    } catch (e){
+      merged.push(...arr);
+    }
   }
   return merged;
 }
 
+/* Merge non-wheel vehicle body parts per material (in root local space) */
+function finalizeVehicle(root){
+  root.computeWorldMatrix(true);
+  const bodyMeshes = [];
+  function walk(node, insideWheel){
+    for (const child of node.getChildMeshes(false)){
+      let isWheel = insideWheel;
+      let p = child;
+      while (p){
+        if (p.metadata && p.metadata.isWheel) { isWheel = true; break; }
+        p = p.parent;
+      }
+      if (isWheel) continue;
+      if (child.material) bodyMeshes.push(child);
+    }
+  }
+  walk(root, false);
+
+  const groups = new Map();
+  for (const m of bodyMeshes){
+    const key = m.material.name;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
+  for (const [key, arr] of groups){
+    if (arr.length < 2) continue;
+    try {
+      for (const m of arr) m.computeWorldMatrix(true);
+      const mm = BABYLON.Mesh.MergeMeshes(arr, true, true, undefined, false, false);
+      if (mm){
+        mm.name = root.name + "_body_" + key;
+        mm.parent = root;
+        mm.position.set(0, 0, 0);
+        mm.rotation.set(0, 0, 0);
+      }
+    } catch (e){}
+  }
+}
+
 /* ============================================================
-   WORLD ROOT
+   WORLD
    ============================================================ */
 const worldRoot = new BABYLON.TransformNode("world", scene);
 
-/* ------------------------------------------------------------------
-   REGION SYSTEM — modular so Luzon/Visayas/Mindanao can be added later
-   ------------------------------------------------------------------ */
 const Regions = {
   countryside: { name:"Philippine Countryside", build: buildCountryside },
   luzon:       { name:"Luzon (coming soon)",     build: null },
@@ -230,88 +302,92 @@ let currentRegion = null;
 
 function buildCountryside(){
   const statics = [];
+  function sb(name, parent, x, y, z, w, h, d, mat){
+    const m = mkBox(name, parent, x, y, z, w, h, d, mat);
+    statics.push(m);
+    return m;
+  }
+  function sc(name, parent, x, y, z, h, dt, db, mat, tess){
+    const m = mkCyl(name, parent, x, y, z, h, dt, db, mat, tess);
+    statics.push(m);
+    return m;
+  }
+  function ss(name, parent, x, y, z, d, mat){
+    const m = mkSph(name, parent, x, y, z, d, mat);
+    statics.push(m);
+    return m;
+  }
 
-  /* ---- GROUND ---- */
+  /* ground */
   const ground = BABYLON.MeshBuilder.CreateGround("land", { width:220, height:220, subdivisions:1 }, scene);
   ground.material = M_GRASS;
   ground.parent = worldRoot;
-  /* subtle ground colour patches (merged, cheap) */
-  const patchMeshes = [];
+  ground.isPickable = false;
+
   for (let i = 0; i < 24; i++){
     const p = BABYLON.MeshBuilder.CreateGround("patch"+i, { width: 14 + Math.random()*18, height: 14 + Math.random()*18, subdivisions:1 }, scene);
     p.position.set((Math.random()-0.5)*190, 0.01, (Math.random()-0.5)*190);
     p.material = Math.random() < 0.5 ? M_GRASS2 : M_GRASS;
-    p.parent = worldRoot;
-    patchMeshes.push(p);
+    statics.push(p);
   }
-  mergeByMaterial(patchMeshes, "patches");
 
-  /* ---- ROADS (main N-S + cross E-W + loop) ---- */
+  /* roads */
   const ROAD_W = 8.5;
-  statics.push(mkBox("roadMain", null, 0, 0.04, 0, ROAD_W, 0.08, 180, M_ROAD));
-  statics.push(mkBox("roadCross", null, 0, 0.05, -40, 140, 0.08, 8, M_ROAD));
-  statics.push(mkBox("roadCross2", null, 0, 0.05, 40, 140, 0.08, 8, M_ROAD));
-  /* road edges / curbs */
+  sb("roadMain", null, 0, 0.04, 0, ROAD_W, 0.08, 180, M_ROAD);
+  sb("roadCross", null, 0, 0.05, -40, 140, 0.08, 8, M_ROAD);
+  sb("roadCross2", null, 0, 0.05, 40, 140, 0.08, 8, M_ROAD);
+
   for (const sx of [-1, 1]){
-    statics.push(mkBox("curb", null, sx*(ROAD_W/2+0.6), 0.12, 0, 1.2, 0.24, 180, M_CONCRETE));
-    statics.push(mkBox("curbC", null, 0, 0.12, -40 + sx*4.6, 140, 0.24, 0.9, M_CONCRETE));
-    statics.push(mkBox("curbC2", null, 0, 0.12, 40 + sx*4.6, 140, 0.24, 0.9, M_CONCRETE));
+    sb("curb", null, sx*(ROAD_W/2+0.6), 0.12, 0, 1.2, 0.24, 180, M_CONCRETE);
+    sb("curbC", null, 0, 0.12, -40 + sx*4.6, 140, 0.24, 0.9, M_CONCRETE);
+    sb("curbC2", null, 0, 0.12, 40 + sx*4.6, 140, 0.24, 0.9, M_CONCRETE);
   }
-  /* road centre dashes */
   for (let z = -86; z <= 86; z += 9){
     if (Math.abs(z) < 6) continue;
-    statics.push(mkBox("dash", null, 0, 0.09, z, 0.18, 0.02, 3.5, M_LINE));
+    sb("dash", null, 0, 0.09, z, 0.18, 0.02, 3.5, M_LINE);
   }
   for (let x = -66; x <= 66; x += 9){
     if (Math.abs(x) < 6) continue;
-    statics.push(mkBox("dashH", null, x, 0.09, -40, 3.5, 0.02, 0.18, M_LINE));
-    statics.push(mkBox("dashH2", null, x, 0.09, 40, 3.5, 0.02, 0.18, M_LINE));
+    sb("dashH", null, x, 0.09, -40, 3.5, 0.02, 0.18, M_LINE);
+    sb("dashH2", null, x, 0.09, 40, 3.5, 0.02, 0.18, M_LINE);
   }
 
-  /* ---- RICE FIELDS (instanced-style, merged) ---- */
-  const paddyMeshes = [];
-  const paddyPositions = [
-    [-52, 70], [-30, 78], [36, 74], [58, 62], [-64, 56], [70, 80]
-  ];
+  /* rice paddies */
+  const paddyPositions = [[-52,70],[-30,78],[36,74],[58,62],[-64,56],[70,80]];
   for (const [px, pz] of paddyPositions){
     const p = BABYLON.MeshBuilder.CreateGround("paddy", { width: 22, height: 16, subdivisions:1 }, scene);
     p.position.set(px, 0.03, pz);
     p.material = Math.random() < 0.5 ? M_PADDY : M_PADDY_W;
-    paddyMeshes.push(p);
-    /* bunds */
+    statics.push(p);
     for (const [ox, oz, w, d] of [[-11,0,0.6,16],[11,0,0.6,16],[0,-8,22,0.6],[0,8,22,0.6]]){
-      const b = mkBox("bund", null, px+ox, 0.18, pz+oz, w, 0.36, d, M_GRASS2);
-      paddyMeshes.push(b);
+      sb("bund", null, px+ox, 0.18, pz+oz, w, 0.36, d, M_GRASS2);
     }
   }
-  mergeByMaterial(paddyMeshes, "paddies");
 
-  /* ---- RIVER + BRIDGE (across the cross-road at x ≈ -40) ---- */
+  /* river + bridges */
   const river = BABYLON.MeshBuilder.CreateGround("river", { width: 16, height: 180, subdivisions:1 }, scene);
   river.position.set(-44, 0.02, 0);
   river.material = M_WATER;
   statics.push(river);
-  /* riverbanks */
-  statics.push(mkBox("bankL", null, -53, 0.15, 0, 2.2, 0.3, 180, M_GRASS2));
-  statics.push(mkBox("bankR", null, -35, 0.15, 0, 2.2, 0.3, 180, M_GRASS2));
-  /* bridge over river on the cross road (z=-40) */
-  statics.push(mkBox("bridgeDeck", null, -44, 0.55, -40, 22, 0.5, 8.6, M_CONCRETE));
-  for (const sx of [-1, 1]){
-    statics.push(mkBox("bridgeRail", null, -44, 1.1, -40 + sx*4.4, 22, 0.8, 0.35, M_CONCRETE2));
-    for (let bx = -54; bx <= -34; bx += 4){
-      statics.push(mkBox("bridgePost", null, bx, 1.5, -40 + sx*4.4, 0.5, 1.8, 0.5, M_CONCRETE2));
+  sb("bankL", null, -53, 0.15, 0, 2.2, 0.3, 180, M_GRASS2);
+  sb("bankR", null, -35, 0.15, 0, 2.2, 0.3, 180, M_GRASS2);
+
+  for (const bz of [-40, 40]){
+    sb("bridgeDeck", null, -44, 0.55, bz, 22, 0.5, 8.6, M_CONCRETE);
+    for (const sx of [-1, 1]){
+      sb("bridgeRail", null, -44, 1.1, bz + sx*4.4, 22, 0.8, 0.35, M_CONCRETE2);
     }
   }
-  /* matching bridge for z=+40 */
-  statics.push(mkBox("bridgeDeck2", null, -44, 0.55, 40, 22, 0.5, 8.6, M_CONCRETE));
-  for (const sx of [-1, 1]){
-    statics.push(mkBox("bridgeRail2", null, -44, 1.1, 40 + sx*4.4, 22, 0.8, 0.35, M_CONCRETE2));
+  for (let bx = -54; bx <= -34; bx += 4){
+    sb("bridgePost", null, bx, 1.5, -40 + 4.4, 0.5, 1.8, 0.5, M_CONCRETE2);
+    sb("bridgePost2", null, bx, 1.5, 40 - 4.4, 0.5, 1.8, 0.5, M_CONCRETE2);
   }
 
-  /* ---- HOUSES (3 archetypes, varied palette) ---- */
-  const wallColors = ["#e6cfa3", "#e2d3b2", "#d9bf9a", "#cfe0d2", "#e8ddc4", "#d8b98a"];
+  /* houses */
+  const wallColors = ["#e6cfa3","#e2d3b2","#d9bf9a","#cfe0d2","#e8ddc4","#d8b98a"];
   const roofs = [M_ROOF, M_ROOF2, M_ROOF3];
   let houseIdx = 0;
+
   function buildHouse(x, z, rotY, variant){
     const root = new BABYLON.TransformNode("house", scene);
     root.position.set(x, 0, z);
@@ -321,170 +397,143 @@ function buildCountryside(){
     houseIdx++;
 
     if (variant === 0){
-      /* Bahay-kubo style: raised on stilts, nipa roof */
-      mkBox("stilts", root, 0, 0.9, 0, 4.6, 0.2, 4.6, M_BAMBOO);
+      /* bahay-kubo */
+      sb("stilts", root, 0, 0.9, 0, 4.6, 0.2, 4.6, M_BAMBOO);
       for (const [sx, sz] of [[-1.8,-1.8],[1.8,-1.8],[-1.8,1.8],[1.8,1.8]])
-        mkCyl("stilt", root, sx, 0.5, sz, 1.0, 0.25, 0.3, M_WOOD);
-      mkBox("floor", root, 0, 1.05, 0, 4.2, 0.15, 4.2, M_WOOD);
-      mkBox("walls", root, 0, 2.2, 0, 3.8, 2.2, 3.8, M_BAMBOO);
-      mkBox("door", root, 0, 1.9, -1.92, 0.9, 1.8, 0.08, M_WOOD_D);
-      mkBox("window", root, -1.3, 2.5, -1.92, 0.8, 0.7, 0.08, M_GLASS_D);
-      mkBox("window2", root, 1.3, 2.5, -1.92, 0.8, 0.7, 0.08, M_GLASS_D);
+        sc("stilt", root, sx, 0.5, sz, 1.0, 0.25, 0.3, M_WOOD, 6);
+      sb("floor", root, 0, 1.05, 0, 4.2, 0.15, 4.2, M_WOOD);
+      sb("walls", root, 0, 2.2, 0, 3.8, 2.2, 3.8, M_BAMBOO);
+      sb("door", root, 0, 1.9, -1.92, 0.9, 1.8, 0.08, M_WOOD_D);
+      sb("window", root, -1.3, 2.5, -1.92, 0.8, 0.7, 0.08, M_GLASS_D);
+      sb("window2", root, 1.3, 2.5, -1.92, 0.8, 0.7, 0.08, M_GLASS_D);
       const roof = BABYLON.MeshBuilder.CreateCylinder("roof", { height: 2.0, diameterTop: 0, diameterBottom: 6.0, tessellation: 4 }, scene);
       roof.parent = root; roof.position.y = 4.2; roof.rotation.y = Math.PI/4; roof.material = roofMat;
-      /* ladder */
-      for (let i = 0; i < 4; i++) mkBox("rung", root, 0.6, 0.25 + i*0.28, -2.3, 0.7, 0.06, 0.1, M_WOOD);
+      statics.push(roof);
+      for (let i = 0; i < 4; i++) sb("rung", root, 0.6, 0.25 + i*0.28, -2.3, 0.7, 0.06, 0.1, M_WOOD);
     } else if (variant === 1){
-      /* Concrete bungalow */
-      mkBox("base", root, 0, 0.15, 0, 5.2, 0.3, 5.2, M_CONCRETE);
-      mkBox("walls", root, 0, 1.7, 0, 5.0, 3.0, 5.0, wallMat);
-      mkBox("door", root, 0, 1.2, -2.52, 1.0, 2.0, 0.1, M_WOOD_D);
-      mkBox("win1", root, -1.6, 1.9, -2.52, 1.0, 0.9, 0.1, M_GLASS);
-      mkBox("win2", root, 1.6, 1.9, -2.52, 1.0, 0.9, 0.1, M_GLASS);
-      mkBox("win3", root, 2.52, 1.9, 0, 0.1, 0.9, 1.4, M_GLASS);
-      /* gable roof: two slanted boxes */
-      const r1 = mkBox("roofL", root, -1.35, 3.55, 0, 3.0, 0.2, 5.4, roofMat); r1.rotation.z = 0.45;
-      const r2 = mkBox("roofR", root,  1.35, 3.55, 0, 3.0, 0.2, 5.4, roofMat); r2.rotation.z = -0.45;
-      mkBox("ridge", root, 0, 4.15, 0, 0.3, 0.3, 5.4, roofMat);
+      /* concrete bungalow */
+      sb("base", root, 0, 0.15, 0, 5.2, 0.3, 5.2, M_CONCRETE);
+      sb("walls", root, 0, 1.7, 0, 5.0, 3.0, 5.0, wallMat);
+      sb("door", root, 0, 1.2, -2.52, 1.0, 2.0, 0.1, M_WOOD_D);
+      sb("win1", root, -1.6, 1.9, -2.52, 1.0, 0.9, 0.1, M_GLASS);
+      sb("win2", root, 1.6, 1.9, -2.52, 1.0, 0.9, 0.1, M_GLASS);
+      sb("win3", root, 2.52, 1.9, 0, 0.1, 0.9, 1.4, M_GLASS);
+      const r1 = sb("roofL", root, -1.35, 3.55, 0, 3.0, 0.2, 5.4, roofMat); r1.rotation.z = 0.45;
+      const r2 = sb("roofR", root,  1.35, 3.55, 0, 3.0, 0.2, 5.4, roofMat); r2.rotation.z = -0.45;
+      sb("ridge", root, 0, 4.15, 0, 0.3, 0.3, 5.4, roofMat);
     } else {
-      /* Two-storey townhouse */
-      mkBox("base", root, 0, 0.15, 0, 4.6, 0.3, 5.6, M_CONCRETE);
-      mkBox("lower", root, 0, 1.6, 0, 4.4, 2.8, 5.4, wallMat);
-      mkBox("upper", root, 0, 4.0, 0, 4.4, 2.2, 5.4, wallMat);
-      mkBox("band", root, 0, 2.95, 0, 4.7, 0.25, 5.7, M_CONCRETE2);
-      mkBox("door", root, 0, 1.2, -2.72, 1.0, 2.0, 0.1, M_WOOD_D);
-      mkBox("winA", root, -1.5, 1.9, -2.72, 0.9, 0.8, 0.1, M_GLASS);
-      mkBox("winB", root, 1.5, 1.9, -2.72, 0.9, 0.8, 0.1, M_GLASS);
-      mkBox("winC", root, -1.4, 4.0, -2.72, 1.0, 0.9, 0.1, M_GLASS);
-      mkBox("winD", root, 1.4, 4.0, -2.72, 1.0, 0.9, 0.1, M_GLASS);
-      mkBox("winE", root, 2.32, 4.0, 0, 0.1, 0.9, 1.4, M_GLASS);
-      /* flat roof with parapet */
-      mkBox("roofSlab", root, 0, 5.2, 0, 4.7, 0.25, 5.7, M_CONCRETE);
-      mkBox("parapetF", root, 0, 5.5, -2.8, 4.7, 0.4, 0.2, M_CONCRETE);
-      mkBox("parapetB", root, 0, 5.5, 2.8, 4.7, 0.4, 0.2, M_CONCRETE);
+      /* two-storey townhouse */
+      sb("base", root, 0, 0.15, 0, 4.6, 0.3, 5.6, M_CONCRETE);
+      sb("lower", root, 0, 1.6, 0, 4.4, 2.8, 5.4, wallMat);
+      sb("upper", root, 0, 4.0, 0, 4.4, 2.2, 5.4, wallMat);
+      sb("band", root, 0, 2.95, 0, 4.7, 0.25, 5.7, M_CONCRETE2);
+      sb("door", root, 0, 1.2, -2.72, 1.0, 2.0, 0.1, M_WOOD_D);
+      sb("winA", root, -1.5, 1.9, -2.72, 0.9, 0.8, 0.1, M_GLASS);
+      sb("winB", root, 1.5, 1.9, -2.72, 0.9, 0.8, 0.1, M_GLASS);
+      sb("winC", root, -1.4, 4.0, -2.72, 1.0, 0.9, 0.1, M_GLASS);
+      sb("winD", root, 1.4, 4.0, -2.72, 1.0, 0.9, 0.1, M_GLASS);
+      sb("winE", root, 2.32, 4.0, 0, 0.1, 0.9, 1.4, M_GLASS);
+      sb("roofSlab", root, 0, 5.2, 0, 4.7, 0.25, 5.7, M_CONCRETE);
+      sb("parapetF", root, 0, 5.5, -2.8, 4.7, 0.4, 0.2, M_CONCRETE);
+      sb("parapetB", root, 0, 5.5, 2.8, 4.7, 0.4, 0.2, M_CONCRETE);
     }
-    return root;
   }
 
-  /* place houses along main road (varied, no perfect grid) */
   const houseSpots = [
-    [-12, -60, Math.PI/2, 0], [12, -66, -Math.PI/2, 1],
-    [-13, -46, Math.PI/2, 2], [13, -50, -Math.PI/2, 0],
-    [-12, -30, Math.PI/2, 1], [12, -26, -Math.PI/2, 2],
-    [-13, -14, Math.PI/2, 0], [13, -8, -Math.PI/2, 1],
-    [-12, 2, Math.PI/2, 1],   [12, 8, -Math.PI/2, 2],
-    [-13, 20, Math.PI/2, 0],  [13, 26, -Math.PI/2, 1],
-    [-12, 34, Math.PI/2, 2],  [13, 44, -Math.PI/2, 0],
-    [-13, 52, Math.PI/2, 1],  [12, 60, -Math.PI/2, 2],
-    [-13, 68, Math.PI/2, 0],  [13, 76, -Math.PI/2, 1]
+    [-12,-60,Math.PI/2,0],[12,-66,-Math.PI/2,1],
+    [-13,-46,Math.PI/2,2],[13,-50,-Math.PI/2,0],
+    [-12,-30,Math.PI/2,1],[12,-26,-Math.PI/2,2],
+    [-13,-14,Math.PI/2,0],[13,-8,-Math.PI/2,1],
+    [-12,2,Math.PI/2,1],[12,8,-Math.PI/2,2],
+    [-13,20,Math.PI/2,0],[13,26,-Math.PI/2,1],
+    [-12,34,Math.PI/2,2],[13,44,-Math.PI/2,0],
+    [-13,52,Math.PI/2,1],[12,60,-Math.PI/2,2],
+    [-13,68,Math.PI/2,0],[13,76,-Math.PI/2,1]
   ];
   for (const [x, z, r, v] of houseSpots) buildHouse(x, z, r, v);
 
-  /* ---- SARI-SARI STORES (2) ---- */
+  /* sari-sari stores */
   function buildSariSari(x, z, rotY){
     const root = new BABYLON.TransformNode("sarisari", scene);
     root.position.set(x, 0, z);
     root.rotation.y = rotY;
-    mkBox("walls", root, 0, 1.5, 0, 4.0, 3.0, 4.0, M("#e3d9c0"));
-    mkBox("roof", root, 0, 3.2, 0, 4.4, 0.25, 4.4, M_ROOF3);
-    /* open front counter */
-    mkBox("counter", root, 0, 1.0, -2.05, 3.2, 0.15, 0.5, M_WOOD);
-    mkBox("counterBase", root, 0, 0.5, -2.0, 3.2, 1.0, 0.3, M_WOOD_D);
-    /* awning with red stripes */
+    sb("walls", root, 0, 1.5, 0, 4.0, 3.0, 4.0, M("#e3d9c0"));
+    sb("roof", root, 0, 3.2, 0, 4.4, 0.25, 4.4, M_ROOF3);
+    sb("counter", root, 0, 1.0, -2.05, 3.2, 0.15, 0.5, M_WOOD);
+    sb("counterBase", root, 0, 0.5, -2.0, 3.2, 1.0, 0.3, M_WOOD_D);
     for (let i = 0; i < 6; i++){
-      const stripe = mkBox("stripe", root, -1.7 + i*0.68, 2.65, -2.5, 0.68, 0.06, 1.2, i % 2 ? M_WHITE : M_STORE_RED);
+      const stripe = sb("stripe", root, -1.7 + i*0.68, 2.65, -2.5, 0.68, 0.06, 1.2, i % 2 ? M_WHITE : M_STORE_RED);
       stripe.rotation.x = -0.35;
     }
-    /* sign */
-    mkBox("sign", root, 0, 3.35, -2.35, 3.4, 0.55, 0.12, M_STORE_RED);
-    mkBox("signTxt", root, 0, 3.35, -2.42, 2.9, 0.35, 0.05, M_WHITE);
-    /* goods on counter */
+    sb("sign", root, 0, 3.35, -2.35, 3.4, 0.55, 0.12, M_STORE_RED);
+    sb("signTxt", root, 0, 3.35, -2.42, 2.9, 0.35, 0.05, M_WHITE);
     for (let i = 0; i < 5; i++){
-      const c = i % 2 ? M_BLUE : M_YELLOW;
-      mkBox("good", root, -1.2 + i*0.6, 1.22, -2.05, 0.28, 0.28, 0.28, c);
+      sb("good", root, -1.2 + i*0.6, 1.22, -2.05, 0.28, 0.28, 0.28, i % 2 ? M_BLUE : M_YELLOW);
     }
-    /* crates in front */
-    mkBox("crate", root, 1.5, 0.3, -2.9, 0.8, 0.6, 0.8, M_WOOD);
-    mkBox("crate2", root, -1.6, 0.3, -2.9, 0.8, 0.6, 0.8, M_WOOD);
+    sb("crate", root, 1.5, 0.3, -2.9, 0.8, 0.6, 0.8, M_WOOD);
+    sb("crate2", root, -1.6, 0.3, -2.9, 0.8, 0.6, 0.8, M_WOOD);
   }
   buildSariSari(-10.5, -4, Math.PI/2);
   buildSariSari(10.5, -18, -Math.PI/2);
 
-  /* ---- COCONUT / PALM TREES (varied heights, merged) ---- */
-  const treeMeshes = [];
-  function buildPalm(x, z, scale){
-    const s = scale || 1;
-    const trunk = mkCyl("palmTrunk", null, x, 2.4*s, z, 4.8*s, 0.22*s, 0.42*s, M_WOOD, 6);
-    trunk.rotation.z = (Math.random()-0.5) * 0.12;
-    treeMeshes.push(trunk);
+  /* palms */
+  function buildPalm(x, z, s){
+    sc("palmTrunk", null, x, 2.4*s, z, 4.8*s, 0.22*s, 0.42*s, M_WOOD, 6);
     const crownY = 4.8*s;
     for (let i = 0; i < 7; i++){
       const a = i * Math.PI * 2 / 7 + Math.random()*0.3;
-      const leaf = mkCyl("palmLeaf", null, x + Math.cos(a)*1.1*s, crownY, z + Math.sin(a)*1.1*s,
-                         3.4*s, 0.02, 0.7*s, i % 2 ? M_LEAF : M_LEAF2, 4);
+      const leaf = sc("palmLeaf", null, x + Math.cos(a)*1.1*s, crownY, z + Math.sin(a)*1.1*s,
+                      3.4*s, 0.02, 0.7*s, i % 2 ? M_LEAF : M_LEAF2, 4);
       leaf.rotation.z = Math.cos(a) * 0.9;
       leaf.rotation.x = Math.sin(a) * 0.9;
-      treeMeshes.push(leaf);
     }
-    const nut = mkSph("coconut", null, x, crownY - 0.35*s, z, 0.55*s, M_WOOD_D);
-    treeMeshes.push(nut);
+    ss("coconut", null, x, crownY - 0.35*s, z, 0.55*s, M_WOOD_D);
   }
   const palmSpots = [];
-  for (let z = -80; z <= 80; z += 9){
+  for (let z = -80; z <= 80; z += 11){
     palmSpots.push([-20 + Math.random()*3, z + Math.random()*4, 0.85 + Math.random()*0.35]);
     palmSpots.push([ 20 + Math.random()*3, z + Math.random()*4, 0.85 + Math.random()*0.35]);
   }
-  /* palms around rice fields */
   for (const [px, pz] of paddyPositions){
     palmSpots.push([px - 13, pz + 4, 1.0]);
     palmSpots.push([px + 13, pz - 5, 0.9]);
   }
   for (const [x, z, s] of palmSpots) buildPalm(x, z, s);
-  mergeByMaterial(treeMeshes, "palms");
 
-  /* ---- BROADLEAF TREES (forest patches) ---- */
-  const broadMeshes = [];
+  /* broadleaf forest */
   function buildTree(x, z, s){
-    const trunk = mkCyl("trunk", null, x, 1.6*s, z, 3.2*s, 0.3*s, 0.45*s, M_WOOD_D, 6);
-    broadMeshes.push(trunk);
-    const c1 = mkSph("canopy", null, x, 3.6*s, z, 2.6*s, M_LEAF);
-    const c2 = mkSph("canopy2", null, x + 0.9*s, 3.2*s, z + 0.5*s, 2.0*s, M_LEAF3);
-    const c3 = mkSph("canopy3", null, x - 0.8*s, 3.3*s, z - 0.6*s, 1.9*s, M_LEAF2);
+    sc("trunk", null, x, 1.6*s, z, 3.2*s, 0.3*s, 0.45*s, M_WOOD_D, 6);
+    const c1 = ss("canopy", null, x, 3.6*s, z, 2.6*s, M_LEAF);
+    const c2 = ss("canopy2", null, x + 0.9*s, 3.2*s, z + 0.5*s, 2.0*s, M_LEAF3);
+    const c3 = ss("canopy3", null, x - 0.8*s, 3.3*s, z - 0.6*s, 1.9*s, M_LEAF2);
     c1.scaling.y = 0.85; c2.scaling.y = 0.85; c3.scaling.y = 0.85;
-    broadMeshes.push(c1, c2, c3);
   }
-  /* forest bands left & right, avoiding road/river/houses */
-  for (let i = 0; i < 90; i++){
+  for (let i = 0; i < 70; i++){
     const x = (Math.random() < 0.5 ? -1 : 1) * (30 + Math.random()*55);
     const z = (Math.random()-0.5) * 180;
     if (Math.abs(x) < 26) continue;
-    if (Math.abs(x + 44) < 12) continue; /* river */
+    if (Math.abs(x + 44) < 12) continue;
     if (Math.abs(z) < 5 || Math.abs(Math.abs(z) - 40) < 6) continue;
     buildTree(x, z, 0.8 + Math.random()*0.6);
   }
-  mergeByMaterial(broadMeshes, "forest");
 
-  /* ---- STREETLIGHTS (along main road) ---- */
-  const lampMeshes = [];
+  /* streetlights */
   for (let z = -80; z <= 80; z += 20){
     for (const sx of [-1, 1]){
       if (Math.abs(z) < 6) continue;
-      const pole = mkCyl("pole", null, sx*5.4, 2.6, z, 5.2, 0.16, 0.22, M_CONCRETE2, 6);
-      const arm = mkBox("arm", null, sx*5.4 - sx*0.9, 5.1, z, 1.8, 0.12, 0.12, M_CONCRETE2);
-      const head = mkBox("lamp", null, sx*5.4 - sx*1.7, 5.0, z, 0.6, 0.18, 0.35, M_HEADLIGHT);
-      lampMeshes.push(pole, arm, head);
+      sc("pole", null, sx*5.4, 2.6, z, 5.2, 0.16, 0.22, M_CONCRETE2, 6);
+      sb("arm", null, sx*5.4 - sx*0.9, 5.1, z, 1.8, 0.12, 0.12, M_CONCRETE2);
+      sb("lamp", null, sx*5.4 - sx*1.7, 5.0, z, 0.6, 0.18, 0.35, M_HEADLIGHT);
     }
   }
-  mergeByMaterial(lampMeshes, "lamps");
 
-  /* ---- HILLS & MOUNTAINS (ring, natural colours) ---- */
-  const mountainMeshes = [];
+  /* mountains */
   function buildMountain(x, z, h, d, mat){
     const m = BABYLON.MeshBuilder.CreateCylinder("mtn", { height:h, diameterTop:0, diameterBottom:d, tessellation:6 }, scene);
     m.position.set(x, h/2 - 0.5, z);
     m.rotation.y = Math.random() * Math.PI;
     m.material = mat;
-    mountainMeshes.push(m);
+    statics.push(m);
   }
   for (let i = 0; i < 14; i++){
     const ang = (i / 14) * Math.PI * 2;
@@ -496,82 +545,75 @@ function buildCountryside(){
     const r = 108 + Math.random()*14;
     buildMountain(Math.cos(ang)*r, Math.sin(ang)*r, 20 + Math.random()*18, 26 + Math.random()*16, M_MOUNTAIN2);
   }
-  mergeByMaterial(mountainMeshes, "mountains");
 
-  /* ---- MERGE EVERYTHING STATIC ---- */
-  const mergedStatics = mergeByMaterial(statics, "static");
-  for (const m of mergedStatics){
+  /* merge ALL static geometry by material */
+  const merged = mergeByMaterial(statics, "static");
+  for (const m of merged){
     m.parent = worldRoot;
     m.isPickable = false;
-    m.alwaysSelectAsActiveMesh = false;
   }
 
   return { ground, paddyPositions };
 }
 
 /* ============================================================
-   CHARACTER RIG (low-poly human with limbs)
+   CHARACTER RIG
    ============================================================ */
 function buildCharacter(shirtMat, skinMat, pantsMat, hairMat){
   const root = new BABYLON.TransformNode("char", scene);
 
-  const torso = mkBox("torso", root, 0, 1.15, 0, 0.52, 0.72, 0.30, shirtMat);
-  /* shoulders */
+  mkBox("torso", root, 0, 1.15, 0, 0.52, 0.72, 0.30, shirtMat);
   mkBox("shoulderL", root, -0.30, 1.40, 0, 0.16, 0.18, 0.28, shirtMat);
   mkBox("shoulderR", root,  0.30, 1.40, 0, 0.16, 0.18, 0.28, shirtMat);
-
-  const head = mkBox("head", root, 0, 1.72, 0, 0.36, 0.38, 0.34, skinMat);
-  const hair = mkBox("hair", root, 0, 1.90, 0.02, 0.38, 0.12, 0.36, hairMat);
-  /* simple face */
+  mkBox("head", root, 0, 1.72, 0, 0.36, 0.38, 0.34, skinMat);
+  mkBox("hair", root, 0, 1.90, 0.02, 0.38, 0.12, 0.36, hairMat);
   mkBox("eyeL", root, -0.09, 1.74, -0.18, 0.05, 0.05, 0.03, M_BLACK);
   mkBox("eyeR", root,  0.09, 1.74, -0.18, 0.05, 0.05, 0.03, M_BLACK);
 
-  /* arms — pivots at shoulders */
   const armL = new BABYLON.TransformNode("armL", scene); armL.parent = root; armL.position.set(-0.34, 1.38, 0);
-  const armLMesh = mkBox("armLM", armL, 0, -0.30, 0, 0.15, 0.62, 0.15, skinMat);
+  mkBox("armLM", armL, 0, -0.30, 0, 0.15, 0.62, 0.15, skinMat);
   const armR = new BABYLON.TransformNode("armR", scene); armR.parent = root; armR.position.set( 0.34, 1.38, 0);
-  const armRMesh = mkBox("armRM", armR, 0, -0.30, 0, 0.15, 0.62, 0.15, skinMat);
+  mkBox("armRM", armR, 0, -0.30, 0, 0.15, 0.62, 0.15, skinMat);
 
-  /* legs — pivots at hips */
   const legL = new BABYLON.TransformNode("legL", scene); legL.parent = root; legL.position.set(-0.14, 0.78, 0);
   mkBox("legLM", legL, 0, -0.38, 0, 0.18, 0.76, 0.18, pantsMat);
   const legR = new BABYLON.TransformNode("legR", scene); legR.parent = root; legR.position.set( 0.14, 0.78, 0);
   mkBox("legRM", legR, 0, -0.38, 0, 0.18, 0.76, 0.18, pantsMat);
 
-  /* blob shadow */
   const shadow = BABYLON.MeshBuilder.CreateDisc("blob", { radius: 0.55, tessellation: 12 }, scene);
   shadow.rotation.x = Math.PI/2;
   shadow.position.y = 0.02;
-  shadow.material = M("#000000", { alpha: 0.22 });
+  shadow.material = M_SHADOW;
   shadow.parent = root;
+  shadow.isPickable = false;
 
   root.metadata = { armL, armR, legL, legR, shadow };
   return root;
 }
 
 /* ============================================================
-   VEHICLE FACTORY — detailed, recognizable
+   VEHICLES
    ============================================================ */
-const VEHICLES = {}; /* name -> spec */
+const VEHICLES = {};
 
 function addWheel(parent, x, y, z, radius, width, wheelsArr, steerFlag){
   const pivot = new BABYLON.TransformNode("wheelPivot", scene);
   pivot.parent = parent;
   pivot.position.set(x, y, z);
-  const tire = BABYLON.MeshBuilder.CreateCylinder("tire", { height: width, diameter: radius*2, tessellation: 14 }, scene);
+  pivot.metadata = { isWheel: true };
+
+  const tire = BABYLON.MeshBuilder.CreateCylinder("tire", { height: width, diameter: radius*2, tessellation: 12 }, scene);
   tire.parent = pivot;
   tire.rotation.z = Math.PI/2;
   tire.material = M_TIRE;
-  const hub = BABYLON.MeshBuilder.CreateCylinder("hub", { height: width*1.05, diameter: radius*1.05, tessellation: 10 }, scene);
+  tire.isPickable = false;
+
+  const hub = BABYLON.MeshBuilder.CreateCylinder("hub", { height: width*1.06, diameter: radius*1.05, tessellation: 8 }, scene);
   hub.parent = pivot;
   hub.rotation.z = Math.PI/2;
   hub.material = M_CHROME;
-  /* tread stripes for a bit of detail */
-  for (let i = 0; i < 6; i++){
-    const a = (i/6) * Math.PI * 2;
-    const lug = mkBox("lug", pivot, Math.cos(a)*radius*0.55, Math.sin(a)*radius*0.55, 0, width*0.4, radius*0.28, radius*0.18, M_TIRE);
-    lug.rotation.z = a;
-  }
+  hub.isPickable = false;
+
   const rec = { pivot, tire, hub, radius, steer: !!steerFlag };
   wheelsArr.push(rec);
   return rec;
@@ -579,162 +621,120 @@ function addWheel(parent, x, y, z, radius, width, wheelsArr, steerFlag){
 
 function addLights(parent, y, zFront, zBack, halfW){
   for (const sx of [-1, 1]){
-    mkBox("head", parent, sx*halfW, y, zFront, 0.26, 0.18, 0.08, M_HEADLIGHT);
-    mkBox("tail", parent, sx*halfW, y, zBack, 0.26, 0.14, 0.08, M_TAILLIGHT);
+    mkBox("head", parent, sx*halfW, y, zFront, 0.26, 0.18, 0.08, M_HEADLIGHT).isPickable = false;
+    mkBox("tail", parent, sx*halfW, y, zBack, 0.26, 0.14, 0.08, M_TAILLIGHT).isPickable = false;
   }
 }
 
-/* ---- JEEPNEY: long body, open rear, chrome bumper, roof rack ---- */
 function buildJeepney(color){
   const root = new BABYLON.TransformNode("jeepney", scene);
   const paint = M(color);
   const wheels = [];
-
   const L = 5.6, W = 1.95;
-  /* main body */
+
   mkBox("body", root, 0, 1.15, 0.0, W, 1.35, L*0.78, paint);
-  /* hood / engine bay at front (-Z) */
   mkBox("hood", root, 0, 1.05, -L*0.42, W*0.92, 0.85, L*0.24, paint);
   mkBox("grille", root, 0, 1.0, -L*0.55, W*0.8, 0.55, 0.1, M_CHROME);
   for (let i = -2; i <= 2; i++) mkBox("grilleBar", root, i*0.16, 1.0, -L*0.56, 0.05, 0.42, 0.05, M_BLACK);
-  /* front bumper */
   mkBox("bumperF", root, 0, 0.62, -L*0.56, W*1.06, 0.18, 0.18, M_CHROME);
   mkBox("bumperR", root, 0, 0.62, L*0.46, W*1.06, 0.18, 0.18, M_CHROME);
-
-  /* windshield frame + glass */
   mkBox("wsFrame", root, 0, 1.95, -L*0.30, W*0.94, 0.1, 0.1, paint);
   mkBox("windshield", root, 0, 1.62, -L*0.30, W*0.86, 0.66, 0.08, M_GLASS);
   mkBox("wsTop", root, 0, 1.32, -L*0.30, W*0.94, 0.12, 0.1, paint);
-  /* roof canopy — long */
   mkBox("roof", root, 0, 2.22, 0.15, W*1.02, 0.14, L*0.72, paint);
-  /* roof rack (chrome bars) */
-  for (let i = -3; i <= 3; i++){
-    mkBox("rack", root, i*0.24, 2.36, 0.15, 0.05, 0.05, L*0.66, M_CHROME);
-  }
+  for (let i = -3; i <= 3; i++) mkBox("rack", root, i*0.24, 2.36, 0.15, 0.05, 0.05, L*0.66, M_CHROME);
   mkBox("rackEdgeL", root, -W*0.45, 2.36, 0.15, 0.06, 0.08, L*0.68, M_CHROME);
   mkBox("rackEdgeR", root,  W*0.45, 2.36, 0.15, 0.06, 0.08, L*0.68, M_CHROME);
 
-  /* side windows */
   for (const sx of [-1, 1]){
     mkBox("sideGlassF", root, sx*(W/2+0.01), 1.75, -L*0.16, 0.04, 0.55, 1.1, M_GLASS);
     mkBox("sideGlassB", root, sx*(W/2+0.01), 1.75,  L*0.14, 0.04, 0.55, 1.5, M_GLASS);
-    /* roof pillars */
     for (const pz of [-L*0.30, -L*0.16, 0.0, L*0.16, L*0.30]){
       mkBox("pillar", root, sx*(W/2-0.02), 1.8, pz, 0.08, 0.85, 0.08, paint);
     }
-    /* side mirrors */
     mkBox("mirrorArm", root, sx*(W/2+0.14), 1.55, -L*0.28, 0.22, 0.04, 0.04, M_BLACK);
     mkBox("mirror", root, sx*(W/2+0.28), 1.58, -L*0.28, 0.06, 0.22, 0.16, M_CHROME);
-    /* step boards */
     mkBox("step", root, sx*(W/2+0.08), 0.42, 0, 0.16, 0.06, L*0.44, M_BLACK);
   }
 
-  /* bench seats (two rows) visible through open rear */
   for (let row = 0; row < 2; row++){
     const z = 0.9 + row*1.15;
     mkBox("seatBase", root, 0, 0.98, z, W*0.85, 0.18, 0.8, M_BLACK);
     mkBox("seatBack", root, 0, 1.28, z+0.38, W*0.85, 0.55, 0.12, M_BLACK);
   }
-  /* rear open area (no back wall, as jeepneys are open) */
   mkBox("rearStep", root, 0, 0.62, L*0.44, W*0.9, 0.14, 0.35, M_BLACK);
-  /* decorative yellow/red stripe */
   mkBox("stripeL", root, -W/2-0.005, 1.05, 0.2, 0.02, 0.28, L*0.72, M_YELLOW);
   mkBox("stripeR", root,  W/2+0.005, 1.05, 0.2, 0.02, 0.28, L*0.72, M_YELLOW);
-
-  /* lights */
   addLights(root, 1.28, -L*0.555, L*0.47, W*0.30);
-  /* front turn signals */
   mkBox("sigL", root, -W*0.44, 0.9, -L*0.56, 0.12, 0.12, 0.06, M_YELLOW);
   mkBox("sigR", root,  W*0.44, 0.9, -L*0.56, 0.12, 0.12, 0.06, M_YELLOW);
 
-  /* wheels: front steer */
   addWheel(root, -W*0.52, 0.55, -L*0.30, 0.55, 0.28, wheels, true);
   addWheel(root,  W*0.52, 0.55, -L*0.30, 0.55, 0.28, wheels, true);
   addWheel(root, -W*0.52, 0.55,  L*0.30, 0.55, 0.28, wheels, false);
   addWheel(root,  W*0.52, 0.55,  L*0.30, 0.55, 0.28, wheels, false);
 
-  root.metadata = { wheels, type:"Jeepney", wheelBase: L*0.60, maxSpeed: 15, accel: 6.5 };
+  finalizeVehicle(root);
+  root.metadata = { wheels, type:"Jeepney", wheelBase: L*0.60, maxSpeed: 15, accel: 6.5, vel:0, steerAngle:0 };
   return root;
 }
 
-/* ---- TRICYCLE: motorcycle + sidecar ---- */
 function buildTricycle(color){
   const root = new BABYLON.TransformNode("tricycle", scene);
   const paint = M(color);
   const wheels = [];
 
-  /* --- motorcycle part (center line, -Z front) --- */
   const bikeRoot = new BABYLON.TransformNode("bike", scene);
   bikeRoot.parent = root;
-  /* frame */
   mkBox("frame", bikeRoot, 0, 0.78, 0, 0.22, 0.18, 1.9, M_BLACK);
-  /* engine block */
   mkBox("engine", bikeRoot, 0, 0.62, -0.15, 0.42, 0.42, 0.5, M_CHROME);
   mkBox("engineDark", bikeRoot, 0, 0.58, -0.15, 0.46, 0.2, 0.36, M_BLACK);
-  /* fuel tank */
   const tank = mkSph("tank", bikeRoot, 0, 1.02, -0.28, 0.55, paint);
   tank.scaling.set(1.0, 0.8, 1.5);
-  /* seat */
   mkBox("seat", bikeRoot, 0, 1.05, 0.35, 0.38, 0.16, 0.85, M_BLACK);
-  /* rear fender */
   mkBox("rearFender", bikeRoot, 0, 0.86, 0.85, 0.24, 0.08, 0.7, paint);
-  /* front fork */
   for (const sx of [-1, 1]){
     const fork = mkCyl("fork", bikeRoot, sx*0.14, 0.78, -0.88, 0.85, 0.07, 0.07, M_CHROME, 6);
     fork.rotation.x = 0.32;
   }
-  /* headlight */
-  const hl = mkCyl("headlight", bikeRoot, 0, 1.02, -1.02, 0.22, 0.26, 0.26, M_CHROME, 10);
+  const hl = mkCyl("headlight", bikeRoot, 0, 1.02, -1.02, 0.22, 0.26, 0.26, M_CHROME, 8);
   hl.rotation.x = Math.PI/2;
-  const hlFace = mkCyl("hlFace", bikeRoot, 0, 1.02, -1.14, 0.04, 0.22, 0.22, M_HEADLIGHT, 10);
+  const hlFace = mkCyl("hlFace", bikeRoot, 0, 1.02, -1.14, 0.04, 0.22, 0.22, M_HEADLIGHT, 8);
   hlFace.rotation.x = Math.PI/2;
-  /* handlebars */
   mkBox("handlebar", bikeRoot, 0, 1.18, -0.82, 1.0, 0.06, 0.06, M_CHROME);
   for (const sx of [-1, 1]) mkCyl("grip", bikeRoot, sx*0.48, 1.18, -0.82, 0.16, 0.07, 0.07, M_BLACK, 6);
-  /* mirror stalks */
   for (const sx of [-1, 1]){
     mkCyl("stalk", bikeRoot, sx*0.36, 1.36, -0.84, 0.36, 0.03, 0.03, M_BLACK, 5);
     mkBox("mirror", bikeRoot, sx*0.42, 1.56, -0.86, 0.16, 0.12, 0.05, M_CHROME);
   }
-  /* exhaust */
   const ex = mkCyl("exhaust", bikeRoot, 0.28, 0.52, 0.5, 0.9, 0.08, 0.08, M_CHROME, 6);
   ex.rotation.x = Math.PI/2;
 
-  /* motorcycle wheels */
-  const mwF = addWheel(root, 0, 0.48, -1.0, 0.48, 0.16, wheels, true);
-  const mwR = addWheel(root, 0, 0.48,  0.95, 0.48, 0.20, wheels, false);
+  addWheel(root, 0, 0.48, -1.0, 0.48, 0.16, wheels, true);
+  addWheel(root, 0, 0.48,  0.95, 0.48, 0.20, wheels, false);
 
-  /* --- sidecar (right side, +X) --- */
   const side = new BABYLON.TransformNode("sidecar", scene);
   side.parent = root;
   side.position.set(1.15, 0, 0.15);
-  /* body tub */
   mkBox("tub", side, 0, 0.72, 0, 1.0, 0.7, 2.0, paint);
   mkBox("tubFloor", side, 0, 0.42, 0, 1.04, 0.12, 2.04, M_BLACK);
-  /* nose */
   const nose = mkSph("nose", side, 0, 0.78, -1.02, 0.9, paint);
   nose.scaling.set(1.0, 0.9, 0.65);
-  /* passenger seat */
   mkBox("pSeatBase", side, 0, 0.95, 0.35, 0.85, 0.16, 0.7, M_BLACK);
   mkBox("pSeatBack", side, 0, 1.22, 0.70, 0.85, 0.55, 0.12, M_BLACK);
-  /* sidecar roof / canopy on posts */
   for (const [px, pz] of [[-0.42,-0.9],[0.42,-0.9],[-0.42,0.9],[0.42,0.9]])
     mkCyl("post", side, px, 1.55, pz, 1.0, 0.05, 0.05, M_BLACK, 5);
   mkBox("canopy", side, 0, 2.08, 0, 1.1, 0.1, 2.05, paint);
-  /* windscreen on sidecar */
   mkBox("sideGlass", side, 0, 1.55, -0.98, 0.9, 0.55, 0.06, M_GLASS);
-  /* sidecar wheel (right) */
-  const sw = addWheel(root, 1.15 + 0.52, 0.42, 0.95, 0.42, 0.16, wheels, false);
-  /* fender over sidecar wheel */
+  addWheel(root, 1.15 + 0.52, 0.42, 0.95, 0.42, 0.16, wheels, false);
   mkBox("sideFender", root, 1.15 + 0.52, 0.84, 0.95, 0.36, 0.08, 0.86, paint);
-  /* tail light */
   mkBox("sideTail", side, 0, 0.85, 1.05, 0.22, 0.14, 0.06, M_TAILLIGHT);
 
-  root.metadata = { wheels, type:"Tricycle", wheelBase: 1.7, maxSpeed: 11, accel: 5.5 };
+  finalizeVehicle(root);
+  root.metadata = { wheels, type:"Tricycle", wheelBase: 1.7, maxSpeed: 11, accel: 5.5, vel:0, steerAngle:0 };
   return root;
 }
 
-/* ---- MOTORCYCLE (solo) ---- */
 function buildMotorcycle(color){
   const root = new BABYLON.TransformNode("motorcycle", scene);
   const paint = M(color);
@@ -751,9 +751,9 @@ function buildMotorcycle(color){
     const fork = mkCyl("fork", root, sx*0.14, 0.78, -0.88, 0.85, 0.07, 0.07, M_CHROME, 6);
     fork.rotation.x = 0.32;
   }
-  const hl = mkCyl("headlight", root, 0, 1.02, -1.02, 0.22, 0.26, 0.26, M_CHROME, 10);
+  const hl = mkCyl("headlight", root, 0, 1.02, -1.02, 0.22, 0.26, 0.26, M_CHROME, 8);
   hl.rotation.x = Math.PI/2;
-  const hlFace = mkCyl("hlFace", root, 0, 1.02, -1.14, 0.04, 0.22, 0.22, M_HEADLIGHT, 10);
+  const hlFace = mkCyl("hlFace", root, 0, 1.02, -1.14, 0.04, 0.22, 0.22, M_HEADLIGHT, 8);
   hlFace.rotation.x = Math.PI/2;
   mkBox("handlebar", root, 0, 1.18, -0.82, 1.0, 0.06, 0.06, M_CHROME);
   for (const sx of [-1, 1]) mkCyl("grip", root, sx*0.48, 1.18, -0.82, 0.16, 0.07, 0.07, M_BLACK, 6);
@@ -768,44 +768,34 @@ function buildMotorcycle(color){
   addWheel(root, 0, 0.48, -1.0, 0.48, 0.16, wheels, true);
   addWheel(root, 0, 0.48,  0.95, 0.48, 0.20, wheels, false);
 
-  root.metadata = { wheels, type:"Motorcycle", wheelBase: 1.9, maxSpeed: 16, accel: 7.5 };
+  finalizeVehicle(root);
+  root.metadata = { wheels, type:"Motorcycle", wheelBase: 1.9, maxSpeed: 16, accel: 7.5, vel:0, steerAngle:0 };
   return root;
 }
 
-/* ---- SEDAN ---- */
 function buildCar(color){
   const root = new BABYLON.TransformNode("sedan", scene);
   const paint = M(color);
   const wheels = [];
 
-  /* lower body */
   mkBox("lower", root, 0, 0.68, 0, 1.85, 0.62, 4.4, paint);
-  /* hood + trunk taper */
   mkBox("hood", root, 0, 0.94, -1.62, 1.78, 0.16, 1.15, paint);
   mkBox("trunk", root, 0, 0.94,  1.66, 1.78, 0.16, 1.0, paint);
-  /* cabin */
   mkBox("cabin", root, 0, 1.28, 0.05, 1.7, 0.62, 2.2, paint);
-  /* glass */
   mkBox("windshield", root, 0, 1.30, -1.06, 1.58, 0.52, 0.08, M_GLASS);
   mkBox("rearGlass", root, 0, 1.30, 1.16, 1.58, 0.48, 0.08, M_GLASS);
   for (const sx of [-1, 1]){
     mkBox("sideGlassF", root, sx*0.86, 1.32, -0.42, 0.05, 0.42, 1.0, M_GLASS);
     mkBox("sideGlassR", root, sx*0.86, 1.32,  0.66, 0.05, 0.42, 0.9, M_GLASS);
-    /* door seams */
     mkBox("seam", root, sx*0.93, 0.78, -0.05, 0.02, 0.6, 0.06, M_BLACK);
     mkBox("seam2", root, sx*0.93, 0.78, 0.95, 0.02, 0.6, 0.06, M_BLACK);
-    /* mirrors */
     mkBox("mirArm", root, sx*1.0, 1.18, -0.95, 0.14, 0.04, 0.04, M_BLACK);
     mkBox("mirror", root, sx*1.08, 1.20, -0.95, 0.06, 0.14, 0.10, paint);
-    /* door handles */
     mkBox("handle", root, sx*0.95, 1.02, 0.32, 0.04, 0.05, 0.18, M_CHROME);
   }
-  /* bumpers */
   mkBox("bumperF", root, 0, 0.52, -2.24, 1.9, 0.2, 0.18, M_BLACK);
   mkBox("bumperR", root, 0, 0.52,  2.24, 1.9, 0.2, 0.18, M_BLACK);
-  /* grille */
   mkBox("grille", root, 0, 0.82, -2.2, 0.9, 0.28, 0.08, M_BLACK);
-  /* lights */
   addLights(root, 0.9, -2.22, 2.22, 0.72);
 
   addWheel(root, -0.92, 0.46, -1.42, 0.46, 0.24, wheels, true);
@@ -813,11 +803,11 @@ function buildCar(color){
   addWheel(root, -0.92, 0.46,  1.42, 0.46, 0.24, wheels, false);
   addWheel(root,  0.92, 0.46,  1.42, 0.46, 0.24, wheels, false);
 
-  root.metadata = { wheels, type:"Sedan", wheelBase: 2.84, maxSpeed: 20, accel: 9 };
+  finalizeVehicle(root);
+  root.metadata = { wheels, type:"Sedan", wheelBase: 2.84, maxSpeed: 20, accel: 9, vel:0, steerAngle:0 };
   return root;
 }
 
-/* ---- SUV ---- */
 function buildSUV(color){
   const root = new BABYLON.TransformNode("suv", scene);
   const paint = M(color);
@@ -825,7 +815,6 @@ function buildSUV(color){
 
   mkBox("lower", root, 0, 0.82, 0, 1.95, 0.78, 4.6, paint);
   mkBox("hood", root, 0, 1.16, -1.72, 1.88, 0.2, 1.1, paint);
-  /* tall cabin, boxy rear */
   mkBox("cabin", root, 0, 1.62, 0.2, 1.86, 0.9, 2.9, paint);
   mkBox("windshield", root, 0, 1.58, -1.06, 1.74, 0.66, 0.08, M_GLASS);
   mkBox("rearGlass", root, 0, 1.58, 1.66, 1.74, 0.62, 0.08, M_GLASS);
@@ -835,22 +824,18 @@ function buildSUV(color){
     mkBox("seam", root, sx*1.0, 0.95, 0.2, 0.02, 0.7, 0.06, M_BLACK);
     mkBox("mirArm", root, sx*1.06, 1.42, -1.0, 0.14, 0.04, 0.04, M_BLACK);
     mkBox("mirror", root, sx*1.14, 1.44, -1.0, 0.07, 0.16, 0.11, paint);
-    /* roof rails */
     mkBox("rail", root, sx*0.78, 2.12, 0.2, 0.06, 0.08, 2.7, M_BLACK);
   }
-  /* roof */
   mkBox("roof", root, 0, 2.08, 0.2, 1.9, 0.1, 2.95, paint);
-  /* skid plates + bumpers */
   mkBox("bumperF", root, 0, 0.56, -2.36, 2.0, 0.26, 0.22, M_BLACK);
   mkBox("bumperR", root, 0, 0.56,  2.36, 2.0, 0.26, 0.22, M_BLACK);
   mkBox("skid", root, 0, 0.42, -2.3, 1.2, 0.1, 0.3, M_CHROME);
-  /* grille */
   mkBox("grille", root, 0, 0.98, -2.32, 1.1, 0.34, 0.08, M_BLACK);
   for (let i = -2; i <= 2; i++) mkBox("gbar", root, i*0.18, 0.98, -2.34, 0.05, 0.28, 0.04, M_CHROME);
-  /* spare wheel on tailgate */
-  const spare = mkCyl("spare", root, 0, 1.4, 2.42, 0.24, 0.7, 0.7, M_TIRE, 12);
+  const spare = mkCyl("spare", root, 0, 1.4, 2.42, 0.24, 0.7, 0.7, M_TIRE, 10);
   spare.rotation.x = Math.PI/2;
-  mkCyl("spareHub", root, 0, 1.4, 2.5, 0.06, 0.35, 0.35, M_CHROME, 8).rotation.x = Math.PI/2;
+  const spareHub = mkCyl("spareHub", root, 0, 1.4, 2.5, 0.06, 0.35, 0.35, M_CHROME, 8);
+  spareHub.rotation.x = Math.PI/2;
 
   addLights(root, 1.02, -2.34, 2.34, 0.78);
 
@@ -859,17 +844,16 @@ function buildSUV(color){
   addWheel(root, -0.98, 0.54,  1.48, 0.54, 0.28, wheels, false);
   addWheel(root,  0.98, 0.54,  1.48, 0.54, 0.28, wheels, false);
 
-  root.metadata = { wheels, type:"SUV", wheelBase: 2.96, maxSpeed: 18, accel: 8 };
+  finalizeVehicle(root);
+  root.metadata = { wheels, type:"SUV", wheelBase: 2.96, maxSpeed: 18, accel: 8, vel:0, steerAngle:0 };
   return root;
 }
 
-/* ---- PICKUP TRUCK ---- */
 function buildPickup(color){
   const root = new BABYLON.TransformNode("pickup", scene);
   const paint = M(color);
   const wheels = [];
 
-  /* cab */
   mkBox("lower", root, 0, 0.82, -0.4, 1.92, 0.78, 3.2, paint);
   mkBox("hood", root, 0, 1.14, -1.86, 1.86, 0.2, 1.05, paint);
   mkBox("cab", root, 0, 1.58, -0.36, 1.8, 0.88, 1.7, paint);
@@ -880,24 +864,17 @@ function buildPickup(color){
     mkBox("seam", root, sx*0.98, 0.95, -0.4, 0.02, 0.7, 0.06, M_BLACK);
     mkBox("mirArm", root, sx*1.04, 1.42, -1.12, 0.14, 0.04, 0.04, M_BLACK);
     mkBox("mirror", root, sx*1.12, 1.44, -1.12, 0.07, 0.16, 0.11, paint);
-    /* bed rails */
     mkBox("bedRail", root, sx*0.94, 1.22, 1.45, 0.08, 0.14, 2.0, paint);
   }
   mkBox("cabRoof", root, 0, 2.06, -0.36, 1.84, 0.1, 1.74, paint);
-
-  /* bed (open box) */
   mkBox("bedFloor", root, 0, 1.14, 1.45, 1.8, 0.12, 2.0, M_BLACK);
   mkBox("bedFront", root, 0, 1.2, 0.46, 1.8, 0.22, 0.1, paint);
   mkBox("tailgate", root, 0, 1.18, 2.46, 1.8, 0.22, 0.1, paint);
-  /* cargo: a few crates */
   mkBox("crate1", root, -0.5, 1.35, 1.2, 0.6, 0.5, 0.6, M_WOOD);
   mkBox("crate2", root,  0.42, 1.3, 1.7, 0.55, 0.42, 0.55, M_WOOD);
   mkBox("crate3", root,  0.1, 1.62, 1.1, 0.5, 0.38, 0.5, M_WOOD_D);
-
-  /* bumpers */
   mkBox("bumperF", root, 0, 0.56, -2.48, 1.98, 0.24, 0.2, M_BLACK);
   mkBox("bumperR", root, 0, 0.56,  2.54, 1.98, 0.24, 0.2, M_BLACK);
-  /* grille */
   mkBox("grille", root, 0, 0.98, -2.44, 1.0, 0.32, 0.08, M_BLACK);
   for (let i = -2; i <= 2; i++) mkBox("gbar", root, i*0.17, 0.98, -2.46, 0.05, 0.26, 0.04, M_CHROME);
   addLights(root, 1.02, -2.46, 2.5, 0.76);
@@ -907,19 +884,18 @@ function buildPickup(color){
   addWheel(root, -0.96, 0.52,  1.55, 0.52, 0.26, wheels, false);
   addWheel(root,  0.96, 0.52,  1.55, 0.52, 0.26, wheels, false);
 
-  root.metadata = { wheels, type:"Pickup", wheelBase: 3.1, maxSpeed: 17, accel: 7.5 };
+  finalizeVehicle(root);
+  root.metadata = { wheels, type:"Pickup", wheelBase: 3.1, maxSpeed: 17, accel: 7.5, vel:0, steerAngle:0 };
   return root;
 }
 
-/* register builders */
-VEHICLES.Jeepney    = buildJeepney;
-VEHICLES.Tricycle   = buildTricycle;
+VEHICLES.Jeepney = buildJeepney;
+VEHICLES.Tricycle = buildTricycle;
 VEHICLES.Motorcycle = buildMotorcycle;
-VEHICLES.Sedan      = buildCar;
-VEHICLES.SUV        = buildSUV;
-VEHICLES.Pickup     = buildPickup;
+VEHICLES.Sedan = buildCar;
+VEHICLES.SUV = buildSUV;
+VEHICLES.Pickup = buildPickup;
 
-/* place initial vehicles near player spawn */
 const vehicleList = [];
 function spawnVehicle(type, color, x, z, rotY){
   const v = VEHICLES[type](color);
@@ -927,8 +903,6 @@ function spawnVehicle(type, color, x, z, rotY){
   v.rotation.y = rotY || 0;
   v.parent = worldRoot;
   v.isPickable = false;
-  v.metadata.vel = 0;
-  v.metadata.steerAngle = 0;
   vehicleList.push(v);
   return v;
 }
@@ -942,10 +916,8 @@ camera.fov = 0.86;
 camera.inputs.clear();
 scene.activeCamera = camera;
 
-let camAngle = 0;        // yaw
-let camPitch = 0.34;     // radians
-let camDistWalk = 8.5;
-let camDistDrive = 12.5;
+let camAngle = 0;
+let camPitch = 0.34;
 const camTargetPos = new BABYLON.Vector3(0, 1.5, 0);
 
 /* ============================================================
@@ -958,7 +930,7 @@ player.position.set(0, 0, 18);
 const playerState = {
   vy: 0,
   grounded: true,
-  speed: 0,          // current horizontal speed
+  speed: 0,
   walkPhase: 0,
   facing: Math.PI
 };
@@ -970,7 +942,6 @@ const keys = Object.create(null);
 window.addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; });
 window.addEventListener("keyup",   e => { keys[e.key.toLowerCase()] = false; });
 
-/* --- joystick --- */
 const joyEl = document.getElementById("joystick");
 const stickEl = document.getElementById("stick");
 const joyState = { active:false, id:null, x:0, y:0 };
@@ -1005,7 +976,6 @@ function joyRelease(e){
 joyEl.addEventListener("pointerup", joyRelease);
 joyEl.addEventListener("pointercancel", joyRelease);
 
-/* --- camera swipe (canvas) --- */
 let camSwipeId = null, camLastX = 0, camLastY = 0;
 canvas.addEventListener("pointerdown", e => {
   if (camSwipeId !== null) return;
@@ -1028,7 +998,9 @@ function camSwipeEnd(e){
 canvas.addEventListener("pointerup", camSwipeEnd);
 canvas.addEventListener("pointercancel", camSwipeEnd);
 
-/* --- jump button --- */
+let activeVehicle = null;
+const driveInput = { accel:false, brake:false, left:false, right:false };
+
 const jumpBtn = document.getElementById("jump");
 jumpBtn.addEventListener("pointerdown", e => {
   e.preventDefault();
@@ -1039,7 +1011,6 @@ jumpBtn.addEventListener("pointerdown", e => {
   }
 }, { passive:false });
 
-/* --- vehicle enter/exit --- */
 const vehicleBtn = document.getElementById("vehicleBtn");
 const driveControls = document.getElementById("driveControls");
 const accelBtn = document.getElementById("accel");
@@ -1047,9 +1018,6 @@ const brakeBtn = document.getElementById("brake");
 const steerLBtn = document.getElementById("steerL");
 const steerRBtn = document.getElementById("steerR");
 const exitBtn = document.getElementById("exitBtn");
-
-let activeVehicle = null;  // TransformNode currently driven
-const driveInput = { accel:false, brake:false, left:false, right:false };
 
 function setDrivingUI(on){
   if (on){
@@ -1078,13 +1046,11 @@ function enterVehicle(v){
 function exitVehicle(){
   if (!activeVehicle) return;
   const v = activeVehicle;
-  /* place player beside the vehicle, on the correct side */
   const fwd = new BABYLON.Vector3(Math.sin(v.rotation.y), 0, Math.cos(v.rotation.y));
-  const side = new BABYLON.Vector3(fwd.z, 0, -fwd.x); /* right vector */
-  let pos = v.position.add(side.scale(2.6)).add(fwd.scale(-0.4));
-  /* clamp to world bounds */
-  pos.x = Math.max(-100, Math.min(100, pos.x));
-  pos.z = Math.max(-100, Math.min(100, pos.z));
+  const side = new BABYLON.Vector3(fwd.z, 0, -fwd.x);
+  const pos = v.position.add(side.scale(2.6)).add(fwd.scale(-0.4));
+  pos.x = Math.max(-96, Math.min(96, pos.x));
+  pos.z = Math.max(-96, Math.min(96, pos.z));
   pos.y = 0;
   player.position.copyFrom(pos);
   playerState.vy = 0;
@@ -1113,31 +1079,24 @@ vehicleBtn.addEventListener("pointerdown", e => {
 
 exitBtn.addEventListener("pointerdown", e => { e.preventDefault(); exitVehicle(); }, { passive:false });
 
-/* driving buttons — multi-touch safe via pointerdown/up */
 function bindHold(el, key){
   el.addEventListener("pointerdown", e => { e.preventDefault(); driveInput[key] = true; el.setPointerCapture(e.pointerId); }, { passive:false });
-  el.addEventListener("pointerup",   e => { e.preventDefault(); driveInput[key] = false; }, { passive:false });
-  el.addEventListener("pointercancel", e => { driveInput[key] = false; });
-  el.addEventListener("pointerleave",  e => { if (e.buttons === 0) driveInput[key] = false; });
+  el.addEventListener("pointerup", e => { e.preventDefault(); driveInput[key] = false; }, { passive:false });
+  el.addEventListener("pointercancel", () => { driveInput[key] = false; });
 }
-bindHold(accelBtn,  "accel");
-bindHold(brakeBtn,  "brake");
+bindHold(accelBtn, "accel");
+bindHold(brakeBtn, "brake");
 bindHold(steerLBtn, "left");
 bindHold(steerRBtn, "right");
 
-/* prevent context menu / scroll on the page */
 document.addEventListener("contextmenu", e => e.preventDefault());
 document.addEventListener("gesturestart", e => e.preventDefault());
 document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive:false });
 
 /* ============================================================
-   NPC SYSTEM (pedestrians + traffic)
+   NPCs
    ============================================================ */
 const npcs = [];
-const NPC_LIMIT = 8;
-const TRAFFIC_LIMIT = 3;
-
-/* pedestrian loop waypoints along sidewalks */
 const sidewalkWaypoints = [
   new BABYLON.Vector3(-8.5, 0, -75),
   new BABYLON.Vector3(-8.5, 0,  75),
@@ -1151,19 +1110,19 @@ function spawnPedestrian(x, z){
   p.parent = worldRoot;
   p.position.set(x, 0, z);
   p.scaling.setScalar(0.92);
+  const parts = p.metadata;
   p.metadata = {
     isNPC: true,
     kind: "ped",
     waypointIdx: Math.floor(Math.random()*sidewalkWaypoints.length),
     speed: 1.1 + Math.random()*0.5,
     phase: Math.random()*6,
-    parts: p.metadata
+    parts
   };
   npcs.push(p);
   return p;
 }
 
-/* route for traffic: a simple rectangle loop on the road */
 function trafficRoute(offset){
   const off = offset || 0;
   return [
@@ -1185,29 +1144,25 @@ function spawnTraffic(type, color, startIdx){
   v.metadata.route = route;
   v.metadata.routeIdx = startIdx;
   v.metadata.speed = 5.5 + Math.random()*2;
-  v.metadata.vel = 0;
-  v.metadata.steerAngle = 0;
   npcs.push(v);
   return v;
 }
 
 /* ============================================================
-   WORLD BUILD & SPAWN
+   BUILD WORLD & SPAWN
    ============================================================ */
-let worldInfo = null;
 function buildWorld(regionKey){
-  if (currentRegion) currentRegion.setEnabled(false);
   const def = Regions[regionKey];
   if (!def || !def.build) return false;
-  worldInfo = def.build();
+  def.build();
   currentRegion = worldRoot;
-  document.getElementById("mapname").textContent = "📍 " + def.name + " — Region: " + regionKey.charAt(0).toUpperCase() + regionKey.slice(1);
+  document.getElementById("mapname").textContent =
+    "📍 " + def.name + " — Region: " + regionKey.charAt(0).toUpperCase() + regionKey.slice(1);
   return true;
 }
 
 buildWorld("countryside");
 
-/* initial vehicles */
 spawnVehicle("Jeepney",    "#d9a51e", -4.5,  8,  0);
 spawnVehicle("Tricycle",   "#e6e3d7",  5.0, -6,  0);
 spawnVehicle("Motorcycle", "#2b6cb0",  3.5, 22,  Math.PI);
@@ -1215,7 +1170,6 @@ spawnVehicle("Sedan",      "#b23a32", -4.0, -18, 0);
 spawnVehicle("SUV",        "#3b6b4a",  4.5, -30, Math.PI);
 spawnVehicle("Pickup",     "#c9c6bb", -4.5, 30, 0);
 
-/* NPCs */
 spawnPedestrian(-8.5, -30);
 spawnPedestrian(-8.5,  10);
 spawnPedestrian( 8.5, -50);
@@ -1223,13 +1177,12 @@ spawnPedestrian( 8.5,  40);
 spawnPedestrian(-8.5,  55);
 spawnPedestrian( 8.5, -20);
 
-/* traffic */
 spawnTraffic("Sedan",   "#8a8f96", 0);
 spawnTraffic("Pickup",  "#c9c6bb", 2);
 spawnTraffic("Jeepney", "#d9a51e", 1);
 
 /* ============================================================
-   UTILITIES
+   UTILS
    ============================================================ */
 function angleLerp(a, b, t){
   let d = b - a;
@@ -1240,7 +1193,7 @@ function angleLerp(a, b, t){
 function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
 
 /* ============================================================
-   PLAYER UPDATE
+   UPDATE PLAYER
    ============================================================ */
 function updatePlayer(dt){
   if (activeVehicle) return;
@@ -1254,19 +1207,14 @@ function updatePlayer(dt){
   const mag = Math.hypot(ix, iy);
   if (mag > 1){ ix /= mag; iy /= mag; }
 
-  /* camera-relative directions */
   const fwd = new BABYLON.Vector3(-Math.sin(camAngle), 0, -Math.cos(camAngle));
   const right = new BABYLON.Vector3(Math.cos(camAngle), 0, -Math.sin(camAngle));
   const move = fwd.scale(-iy).add(right.scale(ix));
   const moveLen = Math.min(1, Math.hypot(move.x, move.z));
 
-  const maxWalk = 4.2;
-  const maxRun  = 6.8;
   const running = keys["shift"];
-  const maxSpeed = running ? maxRun : maxWalk;
+  const maxSpeed = running ? 6.8 : 4.2;
   const targetSpeed = moveLen * maxSpeed;
-
-  /* smooth accel/decel */
   const accelRate = 14;
   if (playerState.speed < targetSpeed)
     playerState.speed = Math.min(targetSpeed, playerState.speed + accelRate*dt);
@@ -1277,13 +1225,11 @@ function updatePlayer(dt){
     move.normalize();
     player.position.x += move.x * playerState.speed * dt;
     player.position.z += move.z * playerState.speed * dt;
-    /* face movement direction */
     const targetFacing = Math.atan2(move.x, move.z);
     playerState.facing = angleLerp(playerState.facing, targetFacing, Math.min(1, dt*12));
   }
   player.rotation.y = playerState.facing;
 
-  /* jump / gravity */
   if (!playerState.grounded){
     playerState.vy -= 20 * dt;
     player.position.y += playerState.vy * dt;
@@ -1294,11 +1240,9 @@ function updatePlayer(dt){
     }
   }
 
-  /* world bounds */
-  player.position.x = clamp(player.position.x, -100, 100);
-  player.position.z = clamp(player.position.z, -100, 100);
+  player.position.x = clamp(player.position.x, -96, 96);
+  player.position.z = clamp(player.position.z, -96, 96);
 
-  /* limb animation */
   const md = player.metadata;
   const moving = playerState.speed > 0.3 && playerState.grounded;
   if (moving){
@@ -1309,16 +1253,12 @@ function updatePlayer(dt){
     md.legR.rotation.x = -swing;
     md.armL.rotation.x = -swing * 0.8;
     md.armR.rotation.x =  swing * 0.8;
-    /* slight body bob */
-    md.shadow.position.y = 0.02;
   } else if (!playerState.grounded){
-    /* jump pose */
     md.legL.rotation.x = -0.35;
     md.legR.rotation.x =  0.35;
     md.armL.rotation.x = -1.2;
     md.armR.rotation.x = -1.2;
   } else {
-    /* ease limbs back to rest */
     md.legL.rotation.x *= Math.max(0, 1 - dt*10);
     md.legR.rotation.x *= Math.max(0, 1 - dt*10);
     md.armL.rotation.x *= Math.max(0, 1 - dt*10);
@@ -1327,25 +1267,20 @@ function updatePlayer(dt){
 }
 
 /* ============================================================
-   VEHICLE UPDATE (arcade physics)
+   UPDATE VEHICLE
    ============================================================ */
 function updateVehicle(v, dt, driving){
   const md = v.metadata;
+  if (!md || !md.wheels) return;
 
-  let throttle = 0;
-  let steerIn = 0;
-  let braking = false;
-
+  let throttle = 0, steerIn = 0;
   if (driving){
     if (driveInput.accel) throttle += 1;
     if (driveInput.brake) throttle -= 1;
     if (driveInput.left)  steerIn -= 1;
     if (driveInput.right) steerIn += 1;
-  } else {
-    /* NPC traffic — driven by route-following, handled separately */
   }
 
-  /* --- longitudinal --- */
   const maxSpeed = md.maxSpeed || 14;
   const accel = md.accel || 6;
   const brakeDecel = 14;
@@ -1354,63 +1289,46 @@ function updateVehicle(v, dt, driving){
   if (throttle > 0){
     md.vel += accel * dt;
   } else if (throttle < 0){
-    if (md.vel > 0.2) {
-      md.vel -= brakeDecel * dt;   /* brake */
-      braking = true;
-    } else {
-      md.vel -= accel * 0.55 * dt; /* reverse */
-    }
+    if (md.vel > 0.2) md.vel -= brakeDecel * dt;
+    else md.vel -= accel * 0.55 * dt;
   } else {
-    /* engine braking / drag */
     if (md.vel > 0) md.vel = Math.max(0, md.vel - drag * dt);
     else if (md.vel < 0) md.vel = Math.min(0, md.vel + drag * dt);
   }
   md.vel = clamp(md.vel, -maxSpeed * 0.45, maxSpeed);
 
-  /* --- steering --- */
-  const steerMax = 0.55;
-  const steerTarget = steerIn * steerMax;
-  const steerRate = 4.2;
-  md.steerAngle += (steerTarget - md.steerAngle) * Math.min(1, dt * steerRate);
+  const steerTarget = steerIn * 0.55;
+  md.steerAngle += (steerTarget - md.steerAngle) * Math.min(1, dt * 4.2);
 
-  /* heading integration: turn rate proportional to speed & steer */
   const wheelBase = md.wheelBase || 2.5;
   if (Math.abs(md.vel) > 0.05){
     const turnRate = (md.vel / wheelBase) * Math.tan(md.steerAngle) * 0.55;
     v.rotation.y += turnRate * dt;
   }
 
-  /* --- position integration --- */
   const fwd = new BABYLON.Vector3(Math.sin(v.rotation.y), 0, Math.cos(v.rotation.y));
   v.position.x += fwd.x * md.vel * dt;
   v.position.z += fwd.z * md.vel * dt;
   v.position.x = clamp(v.position.x, -96, 96);
   v.position.z = clamp(v.position.z, -96, 96);
 
-  /* --- wheels: spin + steer --- */
   const spin = (md.vel / (md.wheels[0].radius || 0.45)) * dt;
   for (const w of md.wheels){
     w.pivot.rotation.x += spin;
-    if (w.steer){
-      w.pivot.rotation.y = md.steerAngle;
-    }
+    if (w.steer) w.pivot.rotation.y = md.steerAngle;
   }
 
-  /* slight body roll into turns */
   const targetRoll = clamp(-md.steerAngle * md.vel * 0.012, -0.08, 0.08);
   v.rotation.z += (targetRoll - v.rotation.z) * Math.min(1, dt * 5);
-
-  /* brake light glow (cheap: tweak emissive on material? skip to keep shared mats) */
-  void braking;
-  void throttle;
 }
 
 /* ============================================================
-   NPC UPDATE
+   UPDATE NPCs
    ============================================================ */
 function updateNPCs(dt){
   for (const n of npcs){
     const md = n.metadata;
+    if (!md) continue;
     if (md.kind === "ped"){
       const wp = sidewalkWaypoints[md.waypointIdx];
       const to = wp.subtract(n.position);
@@ -1423,11 +1341,10 @@ function updateNPCs(dt){
         n.position.x += to.x * md.speed * dt;
         n.position.z += to.z * md.speed * dt;
         n.rotation.y = Math.atan2(to.x, to.z);
-        /* simple limb swing */
         md.phase += dt * 8;
-        const p = n.metadata.parts;
-        const swing = Math.sin(md.phase) * 0.45;
+        const p = md.parts;
         if (p && p.legL){
+          const swing = Math.sin(md.phase) * 0.45;
           p.legL.rotation.x =  swing;
           p.legR.rotation.x = -swing;
           p.armL.rotation.x = -swing * 0.7;
@@ -1436,6 +1353,7 @@ function updateNPCs(dt){
       }
     } else if (md.kind === "traffic"){
       const route = md.route;
+      if (!route) continue;
       const target = route[md.routeIdx];
       const to = target.subtract(n.position);
       to.y = 0;
@@ -1445,7 +1363,6 @@ function updateNPCs(dt){
         continue;
       }
       to.normalize();
-      /* slow down if player vehicle is close ahead */
       let slow = 1;
       if (activeVehicle){
         const diff = activeVehicle.position.subtract(n.position);
@@ -1458,7 +1375,6 @@ function updateNPCs(dt){
       n.position.z += to.z * spd * dt;
       const targetYaw = Math.atan2(to.x, to.z);
       n.rotation.y = angleLerp(n.rotation.y, targetYaw, Math.min(1, dt * 3));
-      /* wheel spin */
       md.vel = spd;
       const spin = (spd / 0.45) * dt;
       for (const w of md.wheels){
@@ -1469,7 +1385,7 @@ function updateNPCs(dt){
 }
 
 /* ============================================================
-   CAMERA UPDATE
+   UPDATE CAMERA
    ============================================================ */
 function updateCamera(dt){
   const target = activeVehicle || player;
@@ -1478,9 +1394,7 @@ function updateCamera(dt){
   const desiredFocus = new BABYLON.Vector3(tpos.x, tpos.y + lookY, tpos.z);
   camTargetPos.lerp(desiredFocus, Math.min(1, dt * 8));
 
-  const dist = activeVehicle ? camDistDrive : camDistWalk;
-
-  /* camera offset from yaw/pitch */
+  const dist = activeVehicle ? 12.5 : 8.5;
   const cosP = Math.cos(camPitch);
   const offset = new BABYLON.Vector3(
     -Math.sin(camAngle) * dist * cosP,
@@ -1488,7 +1402,6 @@ function updateCamera(dt){
     -Math.cos(camAngle) * dist * cosP
   );
   const desiredPos = camTargetPos.add(offset);
-  /* clamp above ground */
   if (desiredPos.y < 0.8) desiredPos.y = 0.8;
 
   const lerp = Math.min(1, dt * (activeVehicle ? 4.5 : 7));
@@ -1497,7 +1410,7 @@ function updateCamera(dt){
 }
 
 /* ============================================================
-   HUD
+   HUD & LOADING
    ============================================================ */
 const posEl = document.getElementById("position");
 const speedEl = document.getElementById("speedLine");
@@ -1517,6 +1430,14 @@ function updateHUD(dt){
   }
 }
 
+let loadingHidden = false;
+function hideLoading(){
+  if (loadingHidden) return;
+  loadingHidden = true;
+  const ld = document.getElementById("loading");
+  if (ld) ld.style.display = "none";
+}
+
 /* ============================================================
    MAIN LOOP
    ============================================================ */
@@ -1525,7 +1446,7 @@ function mainLoop(){
   const now = performance.now();
   let dt = (now - lastT) / 1000;
   lastT = now;
-  if (dt > 0.1) dt = 0.1;    /* clamp long frames */
+  if (dt > 0.1) dt = 0.1;
   if (dt <= 0) dt = 0.016;
 
   updatePlayer(dt);
@@ -1535,26 +1456,22 @@ function mainLoop(){
   updateHUD(dt);
 
   scene.render();
+  hideLoading(); // first rendered frame removes loading screen
 }
 engine.runRenderLoop(mainLoop);
 
-/* resize */
 window.addEventListener("resize", () => engine.resize());
 
-/* hide loading screen once the first frame is rendered */
-scene.executeWhenReady(() => {
-  const ld = document.getElementById("loading");
-  if (ld) ld.style.display = "none";
-});
+/* fallback: hide loading after 3.5s if first frame still not rendered */
+setTimeout(hideLoading, 3500);
 
-/* PWA registration (only if served over http/https) */
+/* service worker */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   });
 }
 
-/* expose a tiny debug hook (non-intrusive) */
 window.__PHOW = { scene, engine, player, vehicleList, npcs };
 
 })();
