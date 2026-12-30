@@ -3,436 +3,333 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#172b24">
 <title>Philippines Open World</title>
-
 <style>
-* {
-  box-sizing: border-box;
-  touch-action: none;
-}
-
-body {
-  margin: 0;
-  overflow: hidden;
-  background: #87ceeb;
-  font-family: Arial, sans-serif;
-}
-
-#renderCanvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  outline: none;
-}
-
-#hud {
-  position: fixed;
-  top: 12px;
-  left: 12px;
-  color: white;
-  background: #0008;
-  padding: 12px 16px;
-  border-radius: 12px;
-  pointer-events: none;
-}
-
-#hud strong {
-  display: block;
-  font-size: 15px;
-}
-
-#hud small {
-  display: block;
-  margin-top: 5px;
-  color: #c9f5d0;
-}
-
-#joystick {
-  position: fixed;
-  bottom: 28px;
-  left: 25px;
-  width: 125px;
-  height: 125px;
-  border-radius: 50%;
-  background: #ffffff35;
-  border: 2px solid #ffffff90;
-}
-
-#stick {
-  position: absolute;
-  width: 48px;
-  height: 48px;
-  top: 36px;
-  left: 36px;
-  border-radius: 50%;
-  background: #ffffffcc;
-}
-
-#jump {
-  position: fixed;
-  right: 30px;
-  bottom: 45px;
-  width: 75px;
-  height: 75px;
-  border: 2px solid white;
-  border-radius: 50%;
-  color: white;
-  background: #1676ccaa;
-  font-size: 15px;
-  font-weight: bold;
-}
-
-#hint {
-  position: fixed;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: white;
-  background: #0007;
-  padding: 7px 12px;
-  border-radius: 8px;
-  font-size: 11px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
+*{box-sizing:border-box;touch-action:none}
+body{margin:0;overflow:hidden;background:#8bc9e8;font-family:Arial,sans-serif}
+#renderCanvas{width:100%;height:100%;display:block;outline:none}
+#hud{position:fixed;top:12px;left:12px;padding:12px 15px;background:#10251ddd;color:white;border-radius:13px;pointer-events:none}
+#hud strong{font-size:14px}
+#hud small{display:block;margin-top:5px;color:#d4ead9}
+#joystick{position:fixed;bottom:27px;left:22px;width:125px;height:125px;border:2px solid #ffffffa0;background:#ffffff35;border-radius:50%}
+#stick{position:absolute;left:36px;top:36px;width:48px;height:48px;background:#ffffffd9;border-radius:50%}
+.action{position:fixed;border:2px solid white;border-radius:50%;color:white;font-weight:bold;background:#176caaeb;box-shadow:0 4px 12px #0004}
+#jump{right:25px;bottom:35px;width:70px;height:70px}
+#vehicleBtn{right:110px;bottom:45px;width:76px;height:76px;background:#287b4deb;font-size:11px}
+#hint{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);background:#17251bcc;color:white;padding:7px 12px;border-radius:10px;font-size:11px;white-space:nowrap;pointer-events:none}
+#mapname{position:fixed;top:105px;left:12px;background:#10251dbb;color:white;padding:7px 10px;border-radius:8px;font-size:11px;pointer-events:none}
 </style>
 </head>
-
 <body>
-
 <canvas id="renderCanvas"></canvas>
-
 <div id="hud">
-  <strong>🇵🇭 PHILIPPINES OPEN WORLD</strong>
-  <small>VERSION 0.1 • BARANGAY</small>
-  <small id="position">Loading world...</small>
+<strong>🇵🇭 PHILIPPINES OPEN WORLD</strong>
+<small>VERSION 0.2 • BARANGAY EXPLORER</small>
+<small id="mode">Mode: Walking</small>
+<small id="position">Loading...</small>
 </div>
-
-<div id="joystick">
-  <div id="stick"></div>
-</div>
-
-<button id="jump">JUMP</button>
-
-<div id="hint">Explore your first Filipino neighborhood!</div>
+<div id="mapname">📍 Philippine Countryside</div>
+<div id="joystick"><div id="stick"></div></div>
+<button class="action" id="jump">JUMP</button>
+<button class="action" id="vehicleBtn">ENTER<br>VEHICLE</button>
+<div id="hint">Joystick: Move • Swipe: Camera • ENTER: Drive</div>
 
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
-
 <script>
-const canvas = document.getElementById("renderCanvas");
-const engine = new BABYLON.Engine(canvas, true, {
-  preserveDrawingBuffer: true,
-  stencil: true,
-  antialias: false
-});
+(() => {
+const canvas=document.getElementById("renderCanvas");
+const engine=new BABYLON.Engine(canvas,true,{antialias:false,stencil:true});
+const scene=new BABYLON.Scene(engine);
+scene.clearColor=new BABYLON.Color4(.52,.78,.94,1);
+scene.collisionsEnabled=false;
 
-const scene = new BABYLON.Scene(engine);
-scene.clearColor = new BABYLON.Color4(0.53, 0.79, 0.96, 1);
-scene.collisionsEnabled = false;
-
-const camera = new BABYLON.FreeCamera(
-  "camera",
-  new BABYLON.Vector3(0, 5, -9),
-  scene
-);
-
-camera.minZ = 0.1;
-camera.fov = 0.85;
+const camera=new BABYLON.FreeCamera("camera",new BABYLON.Vector3(0,5,-9),scene);
+camera.minZ=.1;
+camera.fov=.85;
 camera.inputs.clear();
 
-const light = new BABYLON.HemisphericLight(
-  "sun",
-  new BABYLON.Vector3(0, 1, 0),
-  scene
-);
-light.intensity = 0.9;
+const hemi=new BABYLON.HemisphericLight("hemi",new BABYLON.Vector3(0,1,0),scene);
+hemi.intensity=.9;
+const sun=new BABYLON.DirectionalLight("sun",new BABYLON.Vector3(-.5,-1,.5),scene);
+sun.intensity=.8;
 
-const sun = new BABYLON.DirectionalLight(
-  "sunlight",
-  new BABYLON.Vector3(-0.5, -1, 0.5),
-  scene
-);
-sun.intensity = 0.8;
+function mat(name,color){
+ const m=new BABYLON.StandardMaterial(name,scene);
+ m.diffuseColor=BABYLON.Color3.FromHexString(color);
+ return m;
+}
+const M={
+ grass:mat("Grass","#69a94b"),road:mat("Road","#55585a"),
+ line:mat("Road lines","#eeeecc"),wood:mat("Wood","#82502f"),
+ leaf:mat("Leaves","#27824b"),darkleaf:mat("Dark leaves","#165b36"),
+ roof:mat("Roof","#c65c3d"),skin:mat("Skin","#d99e75"),
+ shirt:mat("Shirt","#2679ba"),black:mat("Rubber","#202326"),
+ glass:mat("Glass","#70b9d4"),white:mat("White","#e8e5d9"),
+ yellow:mat("Yellow","#e6b72e"),red:mat("Red","#c63e32"),
+ blue:mat("Blue","#326eb1"),gray:mat("Gray","#aeb8ba")
+};
 
-function material(name, color) {
-  const m = new BABYLON.StandardMaterial(name, scene);
-  m.diffuseColor = BABYLON.Color3.FromHexString(color);
-  return m;
+function box(name,parent,x,y,z,sx,sy,sz,material){
+ const o=BABYLON.MeshBuilder.CreateBox(name,{width:sx,height:sy,depth:sz},scene);
+ o.parent=parent||null;o.position.set(x,y,z);o.material=material;return o;
+}
+function sphere(name,parent,x,y,z,diameter,material){
+ const o=BABYLON.MeshBuilder.CreateSphere(name,{diameter,segments:8},scene);
+ o.parent=parent||null;o.position.set(x,y,z);o.material=material;return o;
 }
 
-const grass = material("grass", "#69A94B");
-const roadMat = material("road", "#55585A");
-const concrete = material("concrete", "#B9B5A5");
-const wood = material("wood", "#956039");
-const roofMat = material("roof", "#B94B35");
-const leaf = material("leaves", "#26834A");
-const darkLeaf = material("darkLeaves", "#17633C");
-const skin = material("skin", "#D69A70");
-const shirt = material("shirt", "#2675B9");
-const black = material("black", "#282828");
+// WORLD
+const ground=BABYLON.MeshBuilder.CreateGround("land",{width:180,height:180,subdivisions:12},scene);
+ground.material=M.grass;
 
-function box(name, x, y, z, sx, sy, sz, mat) {
-  const obj = BABYLON.MeshBuilder.CreateBox(name, {
-    width: sx,
-    height: sy,
-    depth: sz
-  }, scene);
-  obj.position.set(x, y, z);
-  obj.material = mat;
-  return obj;
+// Main road and side roads
+box("Main asphalt",null,0,.04,0,9,.08,150,M.road);
+box("Cross road",null,0,.05,-35,100,.08,8,M.road);
+for(let z=-70;z<75;z+=9)box("Road marking",null,0,.1,z,.18,.02,3,M.line);
+
+// Filipino houses
+function house(x,z,color){
+ const wall=mat("House "+x,color);
+ const root=new BABYLON.TransformNode("House",scene);
+ root.position.set(x,0,z);
+ box("Walls",root,0,1.5,0,5,3,5,wall);
+ const roof=BABYLON.MeshBuilder.CreateCylinder("Roof",{height:1.8,diameterTop:0,diameterBottom:7,tessellation:4},scene);
+ roof.parent=root;roof.position.y=3.8;roof.rotation.y=Math.PI/4;roof.material=M.roof;
+ box("Door",root,0,.9,-2.54,.9,1.8,.08,M.wood);
+ box("Window",root,-1.5,1.9,-2.56,.9,.8,.08,M.glass);
+ box("Window",root,1.5,1.9,-2.56,.9,.8,.08,M.glass);
 }
-
-// Ground
-const ground = BABYLON.MeshBuilder.CreateGround("ground", {
-  width: 120,
-  height: 120
-}, scene);
-ground.material = grass;
-
-// Main barangay road
-box("main road", 0, 0.03, 0, 8, 0.08, 110, roadMat);
-
-// Road markings
-for (let z = -50; z <= 50; z += 8) {
-  box("road line", 0, 0.09, z, 0.18, 0.02, 3, concrete);
-}
-
-// Houses
-function createHouse(x, z, color) {
-  const wall = material("house wall", color);
-
-  box("house", x, 1.5, z, 5, 3, 5, wall);
-
-  const roof = BABYLON.MeshBuilder.CreateCylinder("roof", {
-    height: 1.8,
-    diameterTop: 0,
-    diameterBottom: 7,
-    tessellation: 4
-  }, scene);
-
-  roof.position.set(x, 3.8, z);
-  roof.rotation.y = Math.PI / 4;
-  roof.material = roofMat;
-
-  box("door", x, 0.9, z - 2.53, 0.9, 1.8, 0.08, wood);
-
-  box("window", x - 1.4, 1.9, z - 2.56, 0.9, 0.8, 0.08, shirt);
-
-  box("window", x + 1.4, 1.9, z - 2.56, 0.9, 0.8, 0.08, shirt);
-}
-
-// Houses on both sides of the road
-for (let z = -38; z <= 38; z += 13) {
-  createHouse(-11, z, "#E7C99B");
-  createHouse(11, z + 5, "#E8D7B6");
+for(let z=-55;z<=55;z+=16){
+ house(-13,z,"#e7c99b");
+ house(13,z+7,"#e9d6b5");
 }
 
 // Palm trees
-function createTree(x, z) {
-  const trunk = BABYLON.MeshBuilder.CreateCylinder("trunk", {
-    height: 4,
-    diameterTop: 0.3,
-    diameterBottom: 0.55,
-    tessellation: 6
-  }, scene);
+function tree(x,z){
+ const root=new BABYLON.TransformNode("Palm tree",scene);
+ root.position.set(x,0,z);
+ const trunk=BABYLON.MeshBuilder.CreateCylinder("Trunk",{height:4,diameterTop:.25,diameterBottom:.5,tessellation:6},scene);
+ trunk.parent=root;trunk.position.y=2;trunk.material=M.wood;
+ for(let i=0;i<7;i++){
+  const a=i*Math.PI*2/7;
+  const leaf=BABYLON.MeshBuilder.CreateCylinder("Palm leaf",{height:3.3,diameterTop:0,diameterBottom:.65,tessellation:4},scene);
+  leaf.parent=root;
+  leaf.position.set(Math.cos(a)*1,4.3,Math.sin(a)*1);
+  leaf.rotation.z=Math.cos(a)*.85;
+  leaf.rotation.x=Math.sin(a)*.85;
+  leaf.material=i%2?M.leaf:M.darkleaf;
+ }
+}
+for(let z=-70;z<=70;z+=11){tree(-22,z);tree(22,z+4);}
 
-  trunk.position.set(x, 2, z);
-  trunk.material = wood;
-
-  for (let i = 0; i < 6; i++) {
-    const angle = i * Math.PI / 3;
-
-    const crown = BABYLON.MeshBuilder.CreateCylinder("palm leaf", {
-      height: 3,
-      diameterTop: 0,
-      diameterBottom: 0.7,
-      tessellation: 4
-    }, scene);
-
-    crown.position.set(
-      x + Math.cos(angle) * 1,
-      4.2,
-      z + Math.sin(angle) * 1
-    );
-
-    crown.rotation.z = Math.cos(angle) * 0.8;
-    crown.rotation.x = Math.sin(angle) * 0.8;
-    crown.material = i % 2 ? leaf : darkLeaf;
-  }
+// Distant low-poly mountains
+for(let i=0;i<13;i++){
+ const mountain=BABYLON.MeshBuilder.CreateCylinder("Mountain",{
+  height:10+Math.random()*15,
+  diameterTop:0,
+  diameterBottom:18+Math.random()*15,
+  tessellation:5
+ },scene);
+ mountain.position.set(-75+i*13,7,-78-Math.random()*12);
+ mountain.material=mat("Mountain green","#568b55");
+}
+for(let i=0;i<9;i++){
+ const mountain=BABYLON.MeshBuilder.CreateCylinder("Mountain",{
+  height:13+Math.random()*13,diameterTop:0,diameterBottom:22,tessellation:5
+ },scene);
+ mountain.position.set(-65+i*16,7,83+Math.random()*10);
+ mountain.material=mat("Far mountain","#658d65");
 }
 
-for (let z = -45; z <= 45; z += 10) {
-  createTree(-19, z);
-  createTree(19, z + 4);
+// PLAYER
+const player=new BABYLON.TransformNode("Player",scene);
+const body=BABYLON.MeshBuilder.CreateCapsule("Player body",{height:1.8,radius:.4},scene);
+body.parent=player;body.position.y=.9;body.material=M.shirt;
+const head=sphere("Player head",player,0,2,0,.65,M.skin);
+player.position.set(0,0,18);
+
+// VEHICLE CREATION
+function createVehicle(type,x,z,color){
+ const root=new BABYLON.TransformNode(type,scene);
+ root.position.set(x,0,z);
+ const paint=mat(type+" paint",color);
+ const wheels=[];
+ const vehicleParts=[];
+ function part(name,px,py,pz,sx,sy,sz,m){
+  const p=box(name,root,px,py,pz,sx,sy,sz,m);
+  vehicleParts.push(p);return p;
+ }
+ function wheel(px,pz,r=.48){
+  const w=BABYLON.MeshBuilder.CreateCylinder("Wheel",{height:.24,diameter:r*2,tessellation:10},scene);
+  w.parent=root;w.position.set(px,.45,pz);
+  w.rotation.z=Math.PI/2;w.material=M.black;
+  wheels.push(w);
+ }
+ if(type==="Jeepney"){
+  part("Jeep body",0,1.05,0,2.5,1.45,5.3,paint);
+  part("Jeep roof",0,2,0,2.6,.2,5.4,M.yellow);
+  part("Windshield",0,1.75,-2.68,2.1,.75,.08,M.glass);
+  part("Side window",1.27,1.65,0, .06,.7,3.8,M.glass);
+  part("Side window",-1.27,1.65,0,.06,.7,3.8,M.glass);
+  for(let i=0;i<4;i++)part("Seat",0,.85,.7+i*.8,1.7,.25,.4,M.gray);
+  wheel(-1.2,-1.7,.52);wheel(1.2,-1.7,.52);
+  wheel(-1.2,1.8,.52);wheel(1.2,1.8,.52);
+ }else if(type==="Tricycle"){
+  part("Tricycle body",0,.95,0,1.6,1.2,2.5,paint);
+  part("Sidecar",1.15,.8,.1,1.1,1.1,2, M.white);
+  part("Sidecar roof",1.15,1.5,.1,1.2,.15,2.1,paint);
+  part("Front glass",0,1.35,-1.27,1.2,.55,.06,M.glass);
+  wheel(-.7,-.8,.38);wheel(.7,-.8,.38);
+  wheel(-.7,1,.38);wheel(.7,1,.38);
+  wheel(1.15,1.1,.38);
+ }else if(type==="Motorcycle"){
+  part("Motor body",0,.85,0,.55,.6,1.8,paint);
+  part("Motor seat",0,1.25,.35,.6,.18,.8,M.black);
+  part("Handle",0,1.4,-.75,1.2,.1,.1,M.black);
+  wheel(0,-.85,.48);wheel(0,.85,.48);
+  const rider=sphere("Helmet",root,0,1.9,-.15,.55,M.yellow);
+ }else{
+  part("Car body",0,.85,0,2.1,.8,4.2,paint);
+  part("Car cabin",0,1.55,.15,1.8,.85,2.2,M.glass);
+  part("Hood",0,1.25,-1.55,2,.25,1.1,paint);
+  wheel(-1,-1.35,.46);wheel(1,-1.35,.46);
+  wheel(-1,1.35,.46);wheel(1,1.35,.46);
+ }
+ root.metadata={type,wheels};
+ return root;
 }
-
-// Player
-const player = new BABYLON.TransformNode("player", scene);
-
-const body = BABYLON.MeshBuilder.CreateCapsule("body", {
-  height: 1.8,
-  radius: 0.4
-}, scene);
-body.parent = player;
-body.position.y = 0.9;
-body.material = shirt;
-
-const head = BABYLON.MeshBuilder.CreateSphere("head", {
-  diameter: 0.65,
-  segments: 8
-}, scene);
-head.parent = player;
-head.position.y = 2;
-head.material = skin;
-
-player.position.set(0, 0, 15);
+const vehicles=[
+ createVehicle("Jeepney",-5,7,"#e8b72c"),
+ createVehicle("Car",7,-10,"#d43e36"),
+ createVehicle("Tricycle",-7,-20,"#e9e8df"),
+ createVehicle("Motorcycle",7,22,"#2873bd")
+];
 
 // Controls
-const keys = {};
-let joyX = 0;
-let joyY = 0;
-let verticalSpeed = 0;
-let grounded = true;
+let activeVehicle=null;
+let joyX=0,joyY=0;
+let cameraAngle=0,cameraPitch=.32;
+let verticalSpeed=0,grounded=true;
+let speed=0;
+const keys={};
+window.addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true});
+window.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false});
 
-window.addEventListener("keydown", e => {
-  keys[e.key.toLowerCase()] = true;
+const joystick=document.getElementById("joystick");
+const stick=document.getElementById("stick");
+let joyPointer=null;
+joystick.addEventListener("pointerdown",e=>{
+ joyPointer=e.pointerId;joystick.setPointerCapture(joyPointer);joyMove(e);
 });
-
-window.addEventListener("keyup", e => {
-  keys[e.key.toLowerCase()] = false;
-});
-
-document.getElementById("jump").addEventListener("pointerdown", () => {
-  if (grounded) {
-    verticalSpeed = 7;
-    grounded = false;
-  }
-});
-
-// Joystick
-const joystick = document.getElementById("joystick");
-const stick = document.getElementById("stick");
-let pointer = null;
-
-joystick.addEventListener("pointerdown", e => {
-  pointer = e.pointerId;
-  joystick.setPointerCapture(pointer);
-  updateJoystick(e);
-});
-
-joystick.addEventListener("pointermove", e => {
-  if (pointer === e.pointerId) updateJoystick(e);
-});
-
-function updateJoystick(e) {
-  const r = joystick.getBoundingClientRect();
-  const dx = e.clientX - (r.left + r.width / 2);
-  const dy = e.clientY - (r.top + r.height / 2);
-  const limit = 38;
-  const length = Math.hypot(dx, dy) || 1;
-  const scale = Math.min(1, limit / length);
-
-  const x = dx * scale;
-  const y = dy * scale;
-
-  stick.style.transform = `translate(${x}px, ${y}px)`;
-  joyX = x / limit;
-  joyY = y / limit;
+joystick.addEventListener("pointermove",e=>{if(e.pointerId===joyPointer)joyMove(e)});
+function joyMove(e){
+ const r=joystick.getBoundingClientRect();
+ const dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;
+ const len=Math.hypot(dx,dy)||1,scale=Math.min(1,38/len);
+ const x=dx*scale,y=dy*scale;
+ stick.style.transform=`translate(${x}px,${y}px)`;
+ joyX=x/38;joyY=y/38;
 }
-
-function releaseJoystick(e) {
-  if (pointer === e.pointerId) {
-    pointer = null;
-    joyX = 0;
-    joyY = 0;
-    stick.style.transform = "translate(0,0)";
-  }
+function joyEnd(e){
+ if(e.pointerId===joyPointer){joyPointer=null;joyX=0;joyY=0;stick.style.transform="translate(0,0)"}
 }
+joystick.addEventListener("pointerup",joyEnd);
+joystick.addEventListener("pointercancel",joyEnd);
 
-joystick.addEventListener("pointerup", releaseJoystick);
-joystick.addEventListener("pointercancel", releaseJoystick);
+// Swipe camera
+let swipeId=null,lastX=0,lastY=0;
+canvas.addEventListener("pointerdown",e=>{
+ swipeId=e.pointerId;lastX=e.clientX;lastY=e.clientY;
+});
+canvas.addEventListener("pointermove",e=>{
+ if(swipeId!==e.pointerId)return;
+ cameraAngle-=(e.clientX-lastX)*.008;
+ cameraPitch=Math.max(.12,Math.min(.65,cameraPitch+(e.clientY-lastY)*.003));
+ lastX=e.clientX;lastY=e.clientY;
+});
+function swipeEnd(e){if(swipeId===e.pointerId)swipeId=null}
+canvas.addEventListener("pointerup",swipeEnd);
+canvas.addEventListener("pointercancel",swipeEnd);
 
-// Third-person camera and movement
-let cameraAngle = 0;
-
-scene.onBeforeRenderObservable.add(() => {
-  const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
-
-  let forward = joyY;
-  let sideways = joyX;
-
-  if (keys["w"] || keys["arrowup"]) forward += 1;
-  if (keys["s"] || keys["arrowdown"]) forward -= 1;
-  if (keys["a"] || keys["arrowleft"]) sideways -= 1;
-  if (keys["d"] || keys["arrowright"]) sideways += 1;
-
-  const length = Math.hypot(forward, sideways);
-  if (length > 1) {
-    forward /= length;
-    sideways /= length;
-  }
-
-  const speed = 7;
-
-  const moveX = sideways * Math.cos(cameraAngle) -
-                forward * Math.sin(cameraAngle);
-  const moveZ = sideways * Math.sin(cameraAngle) +
-                forward * Math.cos(cameraAngle);
-
-  player.position.x += moveX * speed * dt;
-  player.position.z += moveZ * speed * dt;
-
-  player.position.x = Math.max(-55, Math.min(55, player.position.x));
-  player.position.z = Math.max(-55, Math.min(55, player.position.z));
-
-  if (length > 0.1) {
-    player.rotation.y = Math.atan2(moveX, moveZ);
-  }
-
-  verticalSpeed -= 18 * dt;
-  player.position.y += verticalSpeed * dt;
-
-  if (player.position.y <= 0) {
-    player.position.y = 0;
-    verticalSpeed = 0;
-    grounded = true;
-  }
-
-  const target = player.position.add(
-    new BABYLON.Vector3(0, 1.4, 0)
-  );
-
-  const cameraOffset = new BABYLON.Vector3(
-    Math.sin(cameraAngle) * 9,
-    5,
-    -Math.cos(cameraAngle) * 9
-  );
-
-  const desiredPosition = target.add(cameraOffset);
-
-  camera.position = BABYLON.Vector3.Lerp(
-    camera.position,
-    desiredPosition,
-    Math.min(1, dt * 5)
-  );
-
-  camera.setTarget(target);
-
-  document.getElementById("position").textContent =
-    "Position: " +
-    Math.round(player.position.x) + ", " +
-    Math.round(player.position.z);
+document.getElementById("jump").addEventListener("pointerdown",()=>{
+ if(!activeVehicle&&grounded){verticalSpeed=7;grounded=false}
 });
 
-engine.runRenderLoop(() => {
-  scene.render();
+// Enter and exit vehicle
+const vehicleBtn=document.getElementById("vehicleBtn");
+vehicleBtn.addEventListener("click",()=>{
+ if(activeVehicle){
+  player.position.copyFrom(activeVehicle.position);
+  player.position.x+=2.5;
+  player.position.y=0;
+  player.setEnabled(true);
+  activeVehicle=null;
+  vehicleBtn.innerHTML="ENTER<br>VEHICLE";
+  document.getElementById("mode").textContent="Mode: Walking";
+  return;
+ }
+ let closest=null,dist=4.5;
+ for(const v of vehicles){
+  const d=BABYLON.Vector3.Distance(player.position,v.position);
+  if(d<dist){dist=d;closest=v}
+ }
+ if(closest){
+  activeVehicle=closest;
+  player.setEnabled(false);
+  vehicleBtn.innerHTML="EXIT<br>VEHICLE";
+  document.getElementById("mode").textContent="Mode: Driving "+closest.metadata.type;
+ }
 });
 
-window.addEventListener("resize", () => {
-  engine.resize();
-});
+function update(){
+ const dt=Math.min(engine.getDeltaTime()/1000,.05);
+ let forward=joyY,side=joyX;
+ if(keys.w||keys.arrowup)forward+=1;
+ if(keys.s||keys.arrowdown)forward-=1;
+ if(keys.a||keys.arrowleft)side-=1;
+ if(keys.d||keys.arrowright)side+=1;
+ const len=Math.hypot(forward,side);
+ if(len>1){forward/=len;side/=len}
+ const direction=new BABYLON.Vector3(
+  -Math.sin(cameraAngle),0,Math.cos(cameraAngle)
+ );
+ const right=new BABYLON.Vector3(
+  Math.cos(cameraAngle),0,Math.sin(cameraAngle)
+ );
+ const move=direction.scale(forward).add(right.scale(side));
+ const target=activeVehicle||player;
+ const maxSpeed=activeVehicle?13:7;
+ speed=len*maxSpeed;
+ target.position.addInPlace(move.scale(speed*dt));
+ target.position.x=Math.max(-85,Math.min(85,target.position.x));
+ target.position.z=Math.max(-85,Math.min(85,target.position.z));
+ if(len>.12)target.rotation.y=Math.atan2(move.x,move.z);
+
+ if(!activeVehicle){
+  verticalSpeed-=18*dt;
+  player.position.y+=verticalSpeed*dt;
+  if(player.position.y<=0){player.position.y=0;verticalSpeed=0;grounded=true}
+ }
+
+ const focus=target.position.add(new BABYLON.Vector3(0,1.3,0));
+ const distance=activeVehicle?11:9;
+ const offset=new BABYLON.Vector3(
+  Math.sin(cameraAngle)*distance,
+  3.2+cameraPitch*3,
+  -Math.cos(cameraAngle)*distance
+ );
+ camera.position.copyFrom(BABYLON.Vector3.Lerp(camera.position,focus.add(offset),Math.min(1,dt*5)));
+ camera.setTarget(focus);
+
+ document.getElementById("position").textContent=
+  "Position: "+Math.round(target.position.x)+", "+Math.round(target.position.z);
+}
+scene.onBeforeRenderObservable.add(update);
+engine.runRenderLoop(()=>scene.render());
+window.addEventListener("resize",()=>engine.resize());
+})();
 </script>
 </body>
 </html>
